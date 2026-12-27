@@ -1,7 +1,7 @@
 """Quanto o tempo de volta muda se a linha ficar mais fechada ou mais longa em cada ponto."""
 from __future__ import annotations
 
-from math import sqrt
+from math import inf, sqrt
 
 import numpy as np
 
@@ -35,6 +35,7 @@ def lap_time_sensitivities(
     k = np.abs(kappa).tolist()
     step = ds.tolist()
     limited_by = profile.limited_by.tolist()
+    brake_cap = inf if vehicle.a_brake_cap is None else vehicle.a_brake_cap
     downforce, drag = vehicle.downforce_gain, vehicle.drag_gain
     rolling = vehicle.crr * G
     specific_power = vehicle.power / vehicle.mass
@@ -46,9 +47,12 @@ def lap_time_sensitivities(
         grip = vehicle.a_lat_max * load
         used = min(max(speed * speed * curvature / grip, 0.0), _MAX_GRIP_USE)
         left = sqrt(1.0 - used * used)
-        a = a_max * load * left
-        a_speed = a_max * (2.0 * downforce * speed * left - used / left * curvature * 2.0 * speed / grip)
-        a_kappa = -a_max * load * used / left * speed * speed / grip
+        limit, limit_speed = a_max * load, a_max * 2.0 * downforce * speed
+        if sign < 0 and limit > brake_cap:
+            limit, limit_speed = brake_cap, 0.0
+        a = limit * left
+        a_speed = limit_speed * left - limit * used / left * curvature * 2.0 * speed / (grip * load)
+        a_kappa = -limit * used / left * speed * speed / grip
         if sign > 0 and specific_power / speed < a:
             a, a_speed, a_kappa = specific_power / speed, -specific_power / speed**2, 0.0
         a -= sign * (drag * speed * speed + rolling * load)

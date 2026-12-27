@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -7,7 +8,11 @@ from app.seed import VEHICLES
 from engine import Vehicle, build_track, load_track_csv, optimize_min_curvature, raceline_from_alphas, solve
 from validation import openf1
 from validation.alignment import real_speed_on_track, slowest_points
-from validation.report import FORMULA, MAX_BEYOND_EDGE, cornering_grip, fit_cornering_grip, longitudinal_samples, with_cornering_grip
+from validation.calibrate import START, cornering_grip, fit_cornering_grip, fit_straight_line
+from validation.comparison import MAX_BEYOND_EDGE, longitudinal_samples
+
+
+FORMULA = Vehicle(**VEHICLES[0])
 
 
 @pytest.fixture(scope="module")
@@ -18,7 +23,7 @@ def suzuka():
 @pytest.fixture(scope="module")
 def simulated(suzuka):
     line = raceline_from_alphas(suzuka, *optimize_min_curvature(suzuka), n_samples=2400)
-    return line, solve(Vehicle(**VEHICLES[0]), line)
+    return line, solve(FORMULA, line)
 
 
 def fake_pole_lap(line, result, start=400.0, lag=0.15, detour=0.0):
@@ -84,20 +89,36 @@ def test_fits_known_cornering_grip():
     real = np.sqrt(20.0 / (1.0 / radius - 0.006))
     fast_enough = real < 90.0
     real, model = real[fast_enough], model[fast_enough]
-    assert np.allclose(cornering_grip(real, model), 20.0 + 0.006 * real**2)
-    base, slope = fit_cornering_grip(real, model)
-    assert base == pytest.approx(20.0, rel=0.01)
-    assert slope == pytest.approx(0.006, rel=0.01)
-
+    assert np.allclose(cornering_grip(FORMULA, real, model), 20.0 + 0.006 * real**2)
     speeds = np.array([10.0, 50.0, 80.0])
-    assert np.allclose(with_cornering_grip(FORMULA, 20.0, 0.006).a_lat_at(speeds), 20.0 + 0.006 * speeds**2)
+    fitted = fit_cornering_grip(FORMULA, real, model)
+    assert np.allclose(fitted.a_lat_at(speeds), 20.0 + 0.006 * speeds**2, rtol=0.01)
+
+
+def test_recovers_a_known_car_from_straight_line_samples():
+    car = replace(
+        START, power=560_000.0, cd_a=1.1, a_accel_max=10.0, a_brake_max=16.0, a_brake_cap=38.0, cl_a=4.5
+    )
+    speed = np.tile(np.linspace(20.0, 90.0, 2000), 2)
+    braking = np.arange(len(speed)) >= 2000
+    samples = dict(
+        speed=speed,
+        accel=np.where(braking, -car.brake_available(speed, 0.0), car.accel_available(speed, 0.0)),
+        braking=braking,
+        flat_out=~braking,
+        on_throttle=~braking,
+        drs=np.zeros(len(speed), dtype=bool),
+    )
+    fitted = fit_straight_line(replace(START, cl_a=car.cl_a), samples)
+    for name in ("power", "cd_a", "a_accel_max", "a_brake_max", "a_brake_cap"):
+        assert getattr(fitted, name) == pytest.approx(getattr(car, name), rel=0.03), name
 
 
 def test_climb_is_removed_from_acceleration(simulated):
     lap = fake_pole_lap(*simulated)
     lap.speed = np.full(len(lap.car_time), 50.0)
     lap.position[:, 2] = 50.0 * 0.04 * lap.position_time  # subida constante de 4%
-    accel = longitudinal_samples(lap)["accel"]
+    accel = longitudinal_samples([lap])["accel"]
     assert np.median(accel) == pytest.approx(9.81 * 0.04, rel=0.02)
 
 

@@ -109,8 +109,9 @@ def reference_speeds(vehicle, kappa, ds, v_grip):
         dict(mass=750.0, power=520_000.0, cd_a=1.2, cl_a=3.5, crr=0.012),
         dict(mass=165.0, power=22_000.0, cd_a=0.6, crr=0.015, v_max=40.0),
         dict(cl_a=-0.5, cd_a=0.8),
+        dict(mass=808.0, power=540_000.0, cd_a=1.2, cl_a=4.5, crr=0.012, a_brake_cap=25.0),
     ],
-    ids=["no_wing", "downforce", "kart", "lift"],
+    ids=["no_wing", "downforce", "kart", "lift", "brake_cap"],
 )
 def test_fast_loop_matches_vehicle_model(overrides):
     track = build_track(*load_track_csv("data/tracks/silverstone.csv"))
@@ -119,3 +120,12 @@ def test_fast_loop_matches_vehicle_model(overrides):
     profile = speed_profile(vehicle, raceline.kappa, raceline.ds)
     expected = reference_speeds(vehicle, raceline.kappa, raceline.ds, profile.v_grip)
     assert np.allclose(profile.v, expected, rtol=0.0, atol=1e-9)
+
+
+def test_brake_cap_limits_only_hard_braking():
+    speeds = np.array([20.0, 90.0])
+    free = make_vehicle(mass=800.0, cl_a=4.5)
+    capped = make_vehicle(mass=800.0, cl_a=4.5, a_brake_cap=30.0)
+    assert capped.brake_available(speeds, 0.0)[0] == free.brake_available(speeds, 0.0)[0]
+    assert capped.brake_available(speeds, 0.0)[1] == pytest.approx(30.0)
+    assert free.brake_available(speeds, 0.0)[1] > 50.0

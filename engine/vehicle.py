@@ -20,6 +20,8 @@ class Vehicle:
     cl_a: float = 0.0
     crr: float = 0.0
     v_max: float = 100.0
+    # Teto da freada (m/s²), sem contar o arrasto. None: cresce sempre com o downforce.
+    a_brake_cap: float | None = None
 
     @property
     def downforce_gain(self) -> float:
@@ -50,4 +52,7 @@ class Vehicle:
         return np.maximum(np.minimum(a_grip, a_power) - self.drag_decel(v), 0.0)
 
     def brake_available(self, v: np.ndarray, a_y: np.ndarray) -> np.ndarray:
-        return self.a_brake_max * self.load_factor(v) * self._ellipse_factor(v, a_y) + self.drag_decel(v)
+        grip = self.a_brake_max * self.load_factor(v)
+        if self.a_brake_cap is not None:
+            grip = np.minimum(grip, self.a_brake_cap)
+        return grip * self._ellipse_factor(v, a_y) + self.drag_decel(v)
