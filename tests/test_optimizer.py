@@ -1,4 +1,7 @@
+from pathlib import Path
+
 import numpy as np
+import pytest
 
 from engine import (
     Vehicle,
@@ -11,7 +14,7 @@ from engine import (
 
 
 def test_circle_pushes_outward(circle_track):
-    s_ctrl, alphas = optimize_min_curvature(circle_track, n_stations=200, n_ctrl=24)
+    s_ctrl, alphas = optimize_min_curvature(circle_track, n_ctrl=24)
     assert np.all(alphas > 3.0)
 
 
@@ -37,3 +40,17 @@ def test_optimized_lap_beats_centerline():
     optimized = solve(vehicle, raceline_from_alphas(track, s_ctrl, alphas))
 
     assert optimized.lap_time < center.lap_time
+
+
+@pytest.mark.parametrize("path", sorted(Path("data/tracks").glob("*.csv")), ids=lambda p: p.stem)
+def test_optimized_lap_beats_default_trajectory(path):
+    # Traçado padrão do seed: 24 pontos na center line.
+    track = build_track(*load_track_csv(path))
+    vehicle = Vehicle(
+        name="test", mass=1300.0, power=370_000.0, a_accel_max=9.0, a_brake_max=14.0,
+        a_lat_max=13.0, cd_a=1.0, cl_a=1.2, crr=0.012, v_max=85.0,
+    )
+    s_default = np.linspace(0.0, track.length, 24, endpoint=False)
+    default = solve(vehicle, raceline_from_alphas(track, s_default, np.zeros(24)))
+    optimized = solve(vehicle, raceline_from_alphas(track, *optimize_min_curvature(track)))
+    assert optimized.lap_time < default.lap_time
