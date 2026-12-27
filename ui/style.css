@@ -10,6 +10,7 @@
   --border: rgba(255, 255, 255, 0.10);
   --series-v: #3987e5;    /* categorical slot 1, dark */
   --series-grip: #d95926; /* categorical slot 2, dark */
+  --series-reference: #c98500; /* só aparece sem a série de grip: as duas juntas se confundem */
   --accent: #3987e5;
 }
 
@@ -93,8 +94,14 @@ main {
 .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
 .swatch-v { background: var(--series-v); }
 .swatch-grip { background: var(--series-grip); }
+.swatch-reference { background: var(--series-reference); }
+.swatch-area { height: 10px; opacity: 0.6; }
+[hidden] { display: none !important; }
 
 #speed-canvas { width: 100%; height: 180px; display: block; }
+#delta-canvas { width: 100%; height: 140px; display: block; }
+#delta-block { margin-top: 14px; }
+.chart-note { color: var(--text-secondary); font-size: 12px; margin: 8px 0 0; }
 
 .tooltip {
   position: absolute;

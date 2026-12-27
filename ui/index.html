@@ -10,6 +10,7 @@
   <header>
     <h1>Racing Line Optimizer</h1>
     <div class="hero">
+      <span class="hero-label" id="lap-delta"></span>
       <span class="hero-label">Tempo de volta</span>
       <span class="hero-value" id="lap-time">—</span>
     </div>
@@ -30,11 +31,23 @@
         <div class="chart-head">
           <h2>Perfil de velocidade</h2>
           <div class="legend">
-            <span class="legend-item"><i class="swatch swatch-v"></i>velocidade</span>
-            <span class="legend-item"><i class="swatch swatch-grip"></i>limite de grip</span>
+            <span class="legend-item"><i class="swatch swatch-v"></i><span id="legend-current">velocidade</span></span>
+            <span class="legend-item" id="legend-reference" hidden><i class="swatch swatch-reference"></i>referência</span>
+            <span class="legend-item" id="legend-grip"><i class="swatch swatch-grip"></i>limite de grip</span>
           </div>
         </div>
         <canvas id="speed-canvas"></canvas>
+        <div id="delta-block" hidden>
+          <div class="chart-head">
+            <h2>Diferença de tempo acumulada (atual − referência, em s)</h2>
+            <div class="legend">
+              <span class="legend-item"><i class="swatch swatch-area swatch-v"></i>atual na frente</span>
+              <span class="legend-item"><i class="swatch swatch-area swatch-reference"></i>referência na frente</span>
+            </div>
+          </div>
+          <canvas id="delta-canvas"></canvas>
+          <p class="chart-note" id="delta-summary"></p>
+        </div>
         <div id="chart-tooltip" class="tooltip" hidden></div>
       </div>
     </section>
@@ -56,6 +69,11 @@
           <button id="rename-trajectory" title="Troca o nome do traçado selecionado pelo nome digitado">Renomear</button>
           <button id="delete-trajectory" title="Exclui o traçado selecionado">Excluir</button>
         </div>
+      </div>
+
+      <div class="field">
+        <label for="reference-select">Comparar com</label>
+        <select id="reference-select"></select>
       </div>
 
       <div class="field">
@@ -89,6 +107,7 @@
     </aside>
   </main>
 
+  <script src="compare.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -40,11 +40,12 @@ Configuração via `.env` (copie de `.env.example`):
 - **Clique** na pista cria um ponto de controle (mínimo 3 para calcular).
 - **Arraste** um ponto para ajustar o traçado — o tempo de volta recalcula em tempo real.
 - **Duplo clique** remove o ponto.
-- **Otimizar traçado** busca o menor tempo de volta **para o veículo selecionado**, com os parâmetros que estiverem no painel, e substitui os pontos pelo traçado encontrado (até 96 pontos, editáveis, concentrados onde a linha mais precisa deles). O traçado anterior fica em cinza para comparação, com o delta no rodapé. Ao trocar de veículo, otimize de novo: a melhor linha de um carro pode ser segundos pior para outro.
+- **Otimizar traçado** busca o menor tempo de volta **para o veículo selecionado**, com os parâmetros que estiverem no painel, e substitui os pontos pelo traçado encontrado (até 96 pontos, editáveis, concentrados onde a linha mais precisa deles). A linha anterior vira a referência da comparação. Ao trocar de veículo, otimize de novo: a melhor linha de um carro pode ser segundos pior para outro.
 - O painel lateral permite trocar pista/veículo, editar os parâmetros do carro (recálculo reativo, sem persistir) e salvar traçados nomeados no banco. O campo **Cl·A** controla o downforce: o grip cresce com a velocidade (GGV).
 - **Salvar** segue o nome digitado: nome novo cria outro traçado, e nome já usado na pista pede confirmação antes de substituir. Depois de otimizar, o nome sugerido é "pista — veículo", para cada carro ter o seu.
 - **Renomear** troca o nome do traçado selecionado pelo que estiver digitado, sem salvar os pontos em edição. **Excluir** apaga o traçado selecionado, com confirmação.
-- O traçado é colorido pela velocidade (escuro = lento, claro = rápido); o gráfico inferior mostra o perfil de velocidade e o limite de grip.
+- **Comparar com** mostra o traçado atual contra um salvo, ou contra a linha de antes de otimizar, sempre com o veículo selecionado. A referência aparece tracejada na pista, a velocidade das duas fica no mesmo gráfico, e o gráfico de diferença mostra onde cada uma ganha tempo: abaixo do zero, a atual está na frente. Passe o mouse nos gráficos para ver o ponto na pista.
+- O traçado é colorido pela velocidade (escuro = lento, claro = rápido); o gráfico inferior mostra o perfil de velocidade e o limite de grip. O eixo horizontal é a posição na linha central, igual para qualquer traçado.
 - Entre os pontos de controle, a linha é a de **menor curvatura que cabe na pista**: ela passa pelos pontos e respeita as bordas, com 0,5 m de margem. Por isso poucos pontos já dão um traçado bom; cada ponto extra serve para desviar dele.
 
 ## Testes

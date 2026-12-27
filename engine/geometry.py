@@ -18,6 +18,8 @@ class Raceline:
     s: np.ndarray
     ds: np.ndarray
     kappa: np.ndarray
+    # Posição de cada ponto na linha central da pista (m).
+    station: np.ndarray
     length: float
 
     @property
@@ -202,4 +204,6 @@ def raceline_from_alphas(
     s = np.concatenate(([0.0], np.cumsum(seg[:-1])))
     length = float(seg.sum())
 
-    return Raceline(x=x, y=y, s=s, ds=seg, kappa=kappa, length=length)
+    station = np.interp(t, chord, np.append(track.s, track.length))
+
+    return Raceline(x=x, y=y, s=s, ds=seg, kappa=kappa, station=station, length=length)

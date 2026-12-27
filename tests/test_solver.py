@@ -69,6 +69,23 @@ def test_silverstone_laptime_plausible():
     assert 90.0 < result.lap_time < 200.0
 
 
+def test_time_and_station_cover_the_whole_lap():
+    track = build_track(*load_track_csv("data/tracks/silverstone.csv"))
+    raceline = centerline_raceline(track)
+    result = solve(make_vehicle(), raceline)
+    assert result.time[0] == 0.0 and raceline.station[0] == 0.0
+    assert np.all(np.diff(result.time) > 0.0) and np.all(np.diff(raceline.station) > 0.0)
+    v_last = 0.5 * (result.v[-1] + result.v[0])
+    assert result.time[-1] + raceline.ds[-1] / v_last == pytest.approx(result.lap_time)
+
+    # Em cada posição, a linha está sobre a normal da pista naquele ponto.
+    x, y = track.position_at(raceline.station)
+    tangent_x = -np.interp(raceline.station, track.s, track.normal_y, period=track.length)
+    tangent_y = np.interp(raceline.station, track.s, track.normal_x, period=track.length)
+    along = (raceline.x - x) * tangent_x + (raceline.y - y) * tangent_y
+    assert np.abs(along).max() < 1.0
+
+
 def reference_speeds(vehicle, kappa, ds, v_grip):
     """Forward-backward escrito direto com as fórmulas de Vehicle, sem otimização."""
     v = v_grip.copy()

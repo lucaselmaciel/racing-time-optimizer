@@ -11,10 +11,12 @@ const state = {
   suggestedName: null, // nome proposto pela última otimização
   controlPoints: [],  // [{s, alpha}]
   lap: null,          // resposta de /api/laptime
-  ghost: null,        // traçado anterior à otimização: {x, y, lapTime}
+  previousPoints: null, // pontos de antes da última otimização
+  reference: null,    // {value, controlPoints, lap, vehicleKey}, a volta comparada
+  comparison: null,   // resultado de compareLaps, refeito a cada render
   drag: null,         // índice do ponto arrastado
   hoverPoint: null,   // índice do ponto sob o mouse
-  chartHover: null,   // índice do sample sob o mouse no gráfico
+  chartHover: null,   // índice do sample sob o mouse nos gráficos
 };
 
 const MARGIN = 0.5; // margem lateral (m) — meia largura de carro
@@ -24,6 +26,8 @@ const SPEED_RAMP = ["#104281", "#184f95", "#1c5cab", "#256abf", "#2a78d6",
                     "#3987e5", "#5598e7", "#6da7ec", "#86b6ef", "#9ec5f4"];
 const COLOR_V = "#3987e5";
 const COLOR_GRIP = "#d95926";
+const COLOR_REFERENCE = "#c98500";
+const COLOR_SURFACE = "#1a1a19";
 const COLOR_GRID = "#2c2c2a";
 const COLOR_BASELINE = "#383835";
 const COLOR_MUTED = "#898781";
@@ -61,6 +65,7 @@ const postJSON = (path, body, method = "POST") =>
 // ---------- Canvas / transformação ----------
 const trackCanvas = document.getElementById("track-canvas");
 const speedCanvas = document.getElementById("speed-canvas");
+const deltaCanvas = document.getElementById("delta-canvas");
 const tooltip = document.getElementById("chart-tooltip");
 let view = { scale: 1, ox: 0, oy: 0, fitScale: 1 };
 let pan = null; // {startX, startY, ox, oy} durante arrasto com botão direito
@@ -190,16 +195,17 @@ function drawTrack() {
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Ghost: traçado anterior à otimização, para comparação.
-  if (state.ghost) {
+  // Traçado de referência da comparação.
+  const reference = state.comparison && state.reference.lap;
+  if (reference) {
     ctx.beginPath();
     ctx.setLineDash([4, 5]);
-    for (let i = 0; i <= state.ghost.x.length; i++) {
-      const j = i % state.ghost.x.length;
-      const [px, py] = toScreen(state.ghost.x[j], state.ghost.y[j]);
+    for (let i = 0; i <= reference.x.length; i++) {
+      const j = i % reference.x.length;
+      const [px, py] = toScreen(reference.x[j], reference.y[j]);
       i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
     }
-    ctx.strokeStyle = COLOR_MUTED;
+    ctx.strokeStyle = COLOR_REFERENCE;
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.setLineDash([]);
@@ -240,6 +246,13 @@ function drawTrack() {
     ctx.stroke();
   });
 
+  // Ponto da pista sob o mouse nos gráficos.
+  if (state.lap && state.chartHover !== null) {
+    const i = state.chartHover, cmp = state.comparison;
+    if (cmp) drawDot(ctx, ...toScreen(cmp.referenceX[i], cmp.referenceY[i]), COLOR_REFERENCE);
+    drawDot(ctx, ...toScreen(state.lap.x[i], state.lap.y[i]), "#ffffff");
+  }
+
   // Linha de largada.
   const [sx0, sy0] = toScreen(t.x[0] - t.w_left[0] * t.normal_x[0], t.y[0] - t.w_left[0] * t.normal_y[0]);
   const [sx1, sy1] = toScreen(t.x[0] + t.w_right[0] * t.normal_x[0], t.y[0] + t.w_right[0] * t.normal_y[0]);
@@ -251,11 +264,73 @@ function drawTrack() {
   ctx.stroke();
 }
 
-// ---------- Render: gráfico de velocidade ----------
+// ---------- Render: gráficos ----------
+const CHART_PAD = { left: 44, right: 10, top: 8, bottom: 22 };
+
+// Moldura comum: grade horizontal, rótulos e o eixo x em posição na pista, para os dois
+// gráficos ficarem alinhados. Devolve as escalas X(station) e Y(valor).
+function drawChartFrame(ctx, w, h, { min, max, step, format }) {
+  const { left, right, top, bottom } = CHART_PAD;
+  const plotW = w - left - right, plotH = h - top - bottom;
+  const X = (station) => left + (station / state.track.length) * plotW;
+  const Y = (value) => top + ((max - value) / (max - min)) * plotH;
+
+  ctx.font = "11px system-ui, sans-serif";
+  ctx.lineWidth = 1;
+  ctx.textAlign = "right";
+  for (let k = Math.round(min / step); k <= Math.round(max / step); k++) {
+    const y = Y(k * step);
+    ctx.strokeStyle = k === 0 ? COLOR_BASELINE : COLOR_GRID;
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(w - right, y);
+    ctx.stroke();
+    ctx.fillStyle = COLOR_MUTED;
+    ctx.fillText(format(k * step), left - 6, y + 4);
+  }
+  for (let g = 0; g <= 4; g++) {
+    const station = (state.track.length / 4) * g;
+    ctx.textAlign = g === 4 ? "right" : "center";
+    ctx.fillText((station / 1000).toFixed(1) + " km", X(station), h - 6);
+  }
+  return { X, Y };
+}
+
+function strokeSeries(ctx, xs, ys, color, dash = []) {
+  ctx.beginPath();
+  ctx.setLineDash(dash);
+  xs.forEach((x, i) => (i === 0 ? ctx.moveTo(x, ys[i]) : ctx.lineTo(x, ys[i])));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawCrosshair(ctx, x, h) {
+  ctx.strokeStyle = COLOR_MUTED;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x, CHART_PAD.top);
+  ctx.lineTo(x, h - CHART_PAD.bottom);
+  ctx.stroke();
+}
+
+// Marcador com anel na cor do fundo, para não sumir sobre outra linha.
+function drawDot(ctx, x, y, color) {
+  ctx.beginPath();
+  ctx.arc(x, y, 5, 0, 2 * Math.PI);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = COLOR_SURFACE;
+  ctx.stroke();
+}
+
 function drawSpeedChart() {
   const { ctx, w, h } = setupCanvas(speedCanvas);
   ctx.clearRect(0, 0, w, h);
-  const lap = state.lap;
+  const lap = state.lap, cmp = state.comparison;
   if (!lap) {
     ctx.fillStyle = COLOR_MUTED;
     ctx.font = "12px system-ui, sans-serif";
@@ -263,69 +338,118 @@ function drawSpeedChart() {
     return;
   }
 
-  const padL = 44, padR = 10, padT = 8, padB = 22;
-  const plotW = w - padL - padR, plotH = h - padT - padB;
-  const sMax = lap.length;
   const kmh = (v) => v * 3.6;
-  // Teto do eixo: um pouco acima da velocidade máxima, arredondado a 50 km/h.
-  const vTop = Math.ceil((kmh(Math.max(...lap.v)) * 1.15) / 50) * 50;
+  // Teto do eixo: um pouco acima da velocidade máxima, em 4 faixas de valor redondo.
+  const fastest = kmh(Math.max(...lap.v, ...(cmp ? cmp.referenceV : [])));
+  const step = Math.max(Math.ceil((fastest * 1.1) / 40) * 10, 10);
+  const max = 4 * step;
+  const { X, Y } = drawChartFrame(ctx, w, h, { min: 0, max, step, format: String });
 
-  const X = (s) => padL + (s / sMax) * plotW;
-  const Y = (v) => padT + plotH - (kmh(v) / vTop) * plotH;
-
-  // Grade horizontal + rótulos.
-  ctx.font = "11px system-ui, sans-serif";
-  ctx.textAlign = "right";
-  for (let g = 0; g <= 4; g++) {
-    const val = (vTop / 4) * g;
-    const y = padT + plotH - (g / 4) * plotH;
-    ctx.strokeStyle = g === 0 ? COLOR_BASELINE : COLOR_GRID;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(padL, y);
-    ctx.lineTo(w - padR, y);
-    ctx.stroke();
-    ctx.fillStyle = COLOR_MUTED;
-    ctx.fillText(String(Math.round(val)), padL - 6, y + 4);
+  const xs = lap.station.map(X);
+  if (cmp) {
+    strokeSeries(ctx, cmp.station.map(X), cmp.referenceV.map((v) => Y(kmh(v))), COLOR_REFERENCE);
+  } else {
+    strokeSeries(ctx, xs, lap.v_grip.map((v) => Y(Math.min(kmh(v), max))), COLOR_GRIP, [4, 4]);
   }
-  // Rótulos do eixo x (km).
-  ctx.textAlign = "center";
-  for (let g = 0; g <= 4; g++) {
-    const s = (sMax / 4) * g;
-    ctx.fillText((s / 1000).toFixed(1) + " km", X(s), h - 6);
+  strokeSeries(ctx, xs, lap.v.map((v) => Y(kmh(v))), COLOR_V);
+
+  const i = state.chartHover;
+  if (i !== null) {
+    drawCrosshair(ctx, xs[i], h);
+    if (cmp) drawDot(ctx, xs[i], Y(kmh(cmp.referenceV[i])), COLOR_REFERENCE);
+    drawDot(ctx, xs[i], Y(kmh(lap.v[i])), COLOR_V);
   }
+}
 
-  const drawSeries = (values, color, dash) => {
-    ctx.beginPath();
-    ctx.setLineDash(dash || []);
-    for (let i = 0; i < lap.s.length; i++) {
-      const v = Math.min(values[i], vTop / 3.6);
-      i === 0 ? ctx.moveTo(X(lap.s[i]), Y(v)) : ctx.lineTo(X(lap.s[i]), Y(v));
-    }
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.setLineDash([]);
-  };
+function drawDeltaChart() {
+  const cmp = state.comparison;
+  if (!cmp) return;
+  const { ctx, w, h } = setupCanvas(deltaCanvas);
+  ctx.clearRect(0, 0, w, h);
 
-  drawSeries(lap.v_grip, COLOR_GRIP, [4, 4]);
-  drawSeries(lap.v, COLOR_V);
+  const lowest = Math.min(0, ...cmp.delta), highest = Math.max(0, ...cmp.delta);
+  const span = Math.max(highest - lowest, 0.02);
+  const step = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].find((s) => span / s <= 4) || 100;
+  const min = Math.floor(lowest / step) * step;
+  const max = Math.max(Math.ceil(highest / step) * step, min + step);
+  const digits = step < 0.1 ? 2 : step < 1 ? 1 : 0;
+  const { X, Y } = drawChartFrame(ctx, w, h, { min, max, step, format: (s) => formatDelta(s, digits) });
 
-  // Crosshair.
-  if (state.chartHover !== null) {
-    const i = state.chartHover;
-    const x = X(lap.s[i]);
-    ctx.strokeStyle = COLOR_MUTED;
-    ctx.lineWidth = 1;
+  const xs = cmp.station.map(X), ys = cmp.delta.map(Y), zero = Y(0);
+  // A área até o zero leva a cor de quem está na frente: acima, a referência; abaixo, a atual.
+  for (const [color, y0, y1] of [[COLOR_REFERENCE, 0, zero], [COLOR_V, zero, h]]) {
+    ctx.save();
     ctx.beginPath();
-    ctx.moveTo(x, padT);
-    ctx.lineTo(x, padT + plotH);
-    ctx.stroke();
+    ctx.rect(0, y0, w, y1 - y0);
+    ctx.clip();
     ctx.beginPath();
-    ctx.arc(x, Y(lap.v[i]), 4, 0, 2 * Math.PI);
-    ctx.fillStyle = COLOR_V;
+    ctx.moveTo(xs[0], zero);
+    xs.forEach((x, i) => ctx.lineTo(x, ys[i]));
+    ctx.lineTo(xs[xs.length - 1], zero);
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = color;
     ctx.fill();
+    ctx.restore();
   }
+  strokeSeries(ctx, xs, ys, COLOR_TEXT);
+
+  const i = state.chartHover;
+  if (i !== null) {
+    drawCrosshair(ctx, xs[i], h);
+    drawDot(ctx, xs[i], ys[i], COLOR_TEXT);
+  }
+}
+
+// Diz em texto o que o gráfico mostra: em que curva a volta atual mais ganha e mais perde.
+function comparisonSummary() {
+  const corners = cornerDeltas(state.comparison);
+  if (corners.length < 2) return "";
+  const best = corners.reduce((a, b) => (b.delta < a.delta ? b : a));
+  const worst = corners.reduce((a, b) => (b.delta > a.delta ? b : a));
+  const place = (c) => `curva do km ${(c.station / 1000).toFixed(1)} (${formatDelta(c.delta, 2)} s)`;
+  const parts = [];
+  if (best.delta <= -0.005) parts.push(`ganha mais na ${place(best)}`);
+  if (worst.delta >= 0.005) parts.push(`perde mais na ${place(worst)}`);
+  return parts.length ? `O traçado atual ${parts.join(" e ")}.` : "";
+}
+
+// ---------- Comparação ----------
+// Recalcula a volta de referência só quando o veículo muda: as duas usam sempre o mesmo.
+async function updateReference() {
+  const ref = state.reference;
+  if (!ref || !state.track || !state.vehicle) return;
+  const vehicleKey = JSON.stringify(state.vehicle);
+  if (ref.vehicleKey === vehicleKey) return;
+  ref.lap = await postJSON("/api/laptime", {
+    track_id: state.track.id,
+    vehicle: state.vehicle,
+    control_points: ref.controlPoints,
+  });
+  ref.vehicleKey = vehicleKey;
+}
+
+// `value`: "" (sem comparação), "previous" (linha antes de otimizar) ou o id de um traçado.
+function selectReference(value) {
+  let controlPoints = null;
+  if (value === "previous") {
+    controlPoints = state.previousPoints;
+  } else if (value !== "") {
+    const saved = state.trajectories.find((t) => String(t.id) === value);
+    controlPoints = saved ? saved.control_points : null;
+  }
+  state.reference = controlPoints ? { value, controlPoints, lap: null, vehicleKey: null } : null;
+}
+
+function fillReferenceOptions() {
+  const sel = $("reference-select");
+  const value = state.reference ? state.reference.value : "";
+  sel.innerHTML = "";
+  sel.add(new Option("— sem comparação —", ""));
+  if (state.previousPoints) sel.add(new Option("linha antes de otimizar", "previous"));
+  state.trajectories.forEach((t) => sel.add(new Option(t.name, String(t.id))));
+  // Os pontos salvos podem ter mudado, e a referência pode ter sido excluída.
+  selectReference(value);
+  sel.value = state.reference ? value : "";
 }
 
 // ---------- Recalcular ----------
@@ -342,11 +466,14 @@ async function recompute() {
   computing = true;
   try {
     const t0 = performance.now();
-    state.lap = await postJSON("/api/laptime", {
-      track_id: state.track.id,
-      vehicle: state.vehicle,
-      control_points: state.controlPoints,
-    });
+    [state.lap] = await Promise.all([
+      postJSON("/api/laptime", {
+        track_id: state.track.id,
+        vehicle: state.vehicle,
+        control_points: state.controlPoints,
+      }),
+      updateReference(),
+    ]);
     setStatus(`recalculado em ${(performance.now() - t0).toFixed(0)} ms`);
   } catch (err) {
     setStatus(err.message, true);
@@ -371,9 +498,25 @@ function formatLapTime(t) {
   return `${min}:${sec}`;
 }
 
+// Diferença com sinal: "−0.42", "+0.10", "0".
+function formatDelta(seconds, digits) {
+  const text = Math.abs(seconds).toFixed(digits);
+  if (Number(text) === 0) return "0";
+  return (seconds < 0 ? "−" : "+") + text;
+}
+
 function render() {
+  const referenceLap = state.reference && state.reference.lap;
+  state.comparison = state.lap && referenceLap ? compareLaps(state.lap, referenceLap, state.track.length) : null;
+  const cmp = state.comparison;
+  $("delta-block").hidden = $("legend-reference").hidden = !cmp;
+  $("legend-grip").hidden = Boolean(cmp);
+  $("legend-current").textContent = cmp ? "atual" : "velocidade";
+  $("delta-summary").textContent = cmp ? comparisonSummary() : "";
+  $("lap-delta").textContent = cmp ? `${formatDelta(state.lap.lap_time - referenceLap.lap_time, 2)} s vs referência` : "";
   drawTrack();
   drawSpeedChart();
+  drawDeltaChart();
   $("stat-points").textContent = String(state.controlPoints.length);
   // Renomear e excluir só valem para um traçado salvo.
   $("rename-trajectory").disabled = $("delete-trajectory").disabled = state.trajectoryId === null;
@@ -425,7 +568,8 @@ function formToVehicle() {
 // ---------- Carregamento ----------
 async function loadTrack(trackId) {
   state.track = await api(`/api/tracks/${trackId}`);
-  state.ghost = null;
+  state.previousPoints = null;
+  state.reference = null;
   fitView();
   await loadTrajectories();
   recompute();
@@ -438,6 +582,7 @@ async function loadTrajectories() {
   const optNew = new Option("— novo traçado —", "");
   sel.add(optNew);
   state.trajectories.forEach((tr) => sel.add(new Option(tr.name, String(tr.id))));
+  fillReferenceOptions();
   if (state.trajectories.length > 0) {
     const first = state.trajectories[0];
     sel.value = String(first.id);
@@ -567,31 +712,46 @@ trackCanvas.addEventListener("dblclick", (e) => {
   }
 });
 
-// ---------- Eventos: gráfico ----------
-speedCanvas.addEventListener("mousemove", (e) => {
-  if (!state.lap) return;
-  const rect = speedCanvas.getBoundingClientRect();
-  const padL = 44, padR = 10;
-  const frac = (e.clientX - rect.left - padL) / (rect.width - padL - padR);
-  if (frac < 0 || frac > 1) { state.chartHover = null; tooltip.hidden = true; drawSpeedChart(); return; }
-  // s é quase uniforme, então a proporção já dá o índice do sample.
-  const i = Math.round(frac * (state.lap.s.length - 1));
-  state.chartHover = i;
-  tooltip.hidden = false;
-  tooltip.style.left = (e.clientX - rect.left + 24) + "px";
-  tooltip.style.top = (e.clientY - rect.top + 4) + "px";
-  tooltip.innerHTML =
-    `s <b>${(state.lap.s[i] / 1000).toFixed(2)} km</b> · ` +
-    `vel <b>${(state.lap.v[i] * 3.6).toFixed(0)} km/h</b> · ` +
-    `grip <b>${Math.min(state.lap.v_grip[i] * 3.6, 999).toFixed(0)} km/h</b>`;
+// ---------- Eventos: gráficos ----------
+function setChartHover(index) {
+  state.chartHover = index;
+  if (index === null) tooltip.hidden = true;
+  drawTrack();
   drawSpeedChart();
-});
+  drawDeltaChart();
+}
 
-speedCanvas.addEventListener("mouseleave", () => {
-  state.chartHover = null;
-  tooltip.hidden = true;
-  drawSpeedChart();
-});
+function onChartMove(e) {
+  const lap = state.lap, cmp = state.comparison;
+  if (!lap) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const frac = (e.clientX - rect.left - CHART_PAD.left) / (rect.width - CHART_PAD.left - CHART_PAD.right);
+  if (frac < 0 || frac > 1) { setChartHover(null); return; }
+  const target = frac * state.track.length;
+  let i = lap.station.findIndex((station) => station >= target);
+  if (i < 0) i = lap.station.length - 1;
+  else if (i > 0 && target - lap.station[i - 1] < lap.station[i] - target) i--;
+
+  const speed = (v) => `<b>${(v * 3.6).toFixed(0)} km/h</b>`;
+  tooltip.innerHTML = `<b>${(lap.station[i] / 1000).toFixed(2)} km</b><br>` + (cmp
+    ? `<i class="swatch swatch-v"></i> ${speed(lap.v[i])} atual<br>` +
+      `<i class="swatch swatch-reference"></i> ${speed(cmp.referenceV[i])} referência<br>` +
+      `<b>${formatDelta(cmp.delta[i], 2)} s</b> até aqui`
+    : `<i class="swatch swatch-v"></i> ${speed(lap.v[i])} velocidade<br>` +
+      `<i class="swatch swatch-grip"></i> ${speed(Math.min(lap.v_grip[i], 999 / 3.6))} limite de grip`);
+  tooltip.hidden = false;
+  // Perto da borda direita, o tooltip vai para o outro lado do cursor.
+  const panel = tooltip.parentElement.getBoundingClientRect();
+  const x = e.clientX - panel.left, room = panel.width - x;
+  tooltip.style.left = (room < tooltip.offsetWidth + 24 ? x - tooltip.offsetWidth - 12 : x + 16) + "px";
+  tooltip.style.top = (e.clientY - panel.top + 12) + "px";
+  setChartHover(i);
+}
+
+for (const canvas of [speedCanvas, deltaCanvas]) {
+  canvas.addEventListener("mousemove", onChartMove);
+  canvas.addEventListener("mouseleave", () => setChartHover(null));
+}
 
 // ---------- Eventos: sidebar ----------
 $("track-select").addEventListener("change", (e) => loadTrack(parseInt(e.target.value)).then(render));
@@ -607,6 +767,11 @@ $("vehicle-select").addEventListener("change", (e) => {
 
 $("vehicle-params").addEventListener("input", () => {
   formToVehicle();
+  recompute();
+});
+
+$("reference-select").addEventListener("change", (e) => {
+  selectReference(e.target.value);
   recompute();
 });
 
@@ -642,20 +807,23 @@ $("optimize").addEventListener("click", async () => {
   btn.disabled = true;
   setStatus("otimizando traçado para este veículo…");
   try {
-    // Guarda o traçado atual como ghost para comparação visual.
-    const before = state.lap ? { x: state.lap.x, y: state.lap.y, lapTime: state.lap.lap_time } : null;
+    const before = state.lap ? { controlPoints: state.controlPoints, lapTime: state.lap.lap_time } : null;
     const res = await postJSON("/api/optimize", {
       track_id: state.track.id,
       vehicle: state.vehicle,
     });
-    state.ghost = before;
+    if (before) {
+      // Compara com a linha de antes, a não ser que já haja um traçado salvo escolhido.
+      state.previousPoints = before.controlPoints;
+      if (!state.reference || state.reference.value === "previous") selectReference("previous");
+      fillReferenceOptions();
+    }
     state.controlPoints = res.control_points.map((cp) => ({ ...cp }));
     state.lap = res.lap;
     startNewTrajectory(`${state.track.name} — ${state.vehicle.name}`);
+    await updateReference();
     if (before) {
-      const delta = before.lapTime - res.lap.lap_time;
-      const sign = delta >= 0 ? "-" : "+";
-      setStatus(`traçado otimizado: ${formatLapTime(res.lap.lap_time)} (${sign}${Math.abs(delta).toFixed(2)} s vs anterior, em cinza)`);
+      setStatus(`traçado otimizado: ${formatLapTime(res.lap.lap_time)} (${formatDelta(res.lap.lap_time - before.lapTime, 2)} s vs linha anterior)`);
     } else {
       setStatus(`traçado otimizado: ${formatLapTime(res.lap.lap_time)}`);
     }

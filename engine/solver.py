@@ -21,12 +21,15 @@ class LapResult:
     v_grip: np.ndarray
     a_lat: np.ndarray
     s: np.ndarray
+    # Tempo desde a largada em cada ponto (s).
+    time: np.ndarray
     length: float
 
 
 @dataclass
 class SpeedProfile:
     lap_time: float
+    segment_time: np.ndarray
     v: np.ndarray
     v_grip: np.ndarray
     limited_by: np.ndarray
@@ -101,8 +104,10 @@ def speed_profile(vehicle: Vehicle, kappa: np.ndarray, ds: np.ndarray) -> SpeedP
 
     speeds = np.array(v)
     v_avg = np.maximum(0.5 * (speeds + np.roll(speeds, -1)), 1e-3)
+    segment_time = ds / v_avg
     return SpeedProfile(
-        lap_time=float(np.sum(ds / v_avg)),
+        lap_time=float(segment_time.sum()),
+        segment_time=segment_time,
         v=speeds,
         v_grip=v_grip,
         limited_by=np.array(limited_by),
@@ -117,5 +122,6 @@ def solve(vehicle: Vehicle, raceline: Raceline) -> LapResult:
         v_grip=profile.v_grip,
         a_lat=profile.v**2 * np.abs(raceline.kappa),
         s=raceline.s,
+        time=np.concatenate(([0.0], np.cumsum(profile.segment_time[:-1]))),
         length=raceline.length,
     )

@@ -3,11 +3,15 @@ from __future__ import annotations
 
 import numpy as np
 
-from engine import Track, Vehicle, build_track, raceline_from_alphas, solve
+from engine import LapResult, Raceline, Track, Vehicle, build_track, raceline_from_alphas, solve
 from engine.geometry import clamp_alphas
-from app import models
+from app import models, schemas
 
 _track_cache: dict[int, Track] = {}
+
+# A volta é calculada com mais pontos do que os devolvidos: a diferença entre dois
+# traçados é de décimos, e com só 600 pontos o erro do cálculo tem o mesmo tamanho.
+_OVERSAMPLING = 4
 
 
 def get_engine_track(row: models.Track) -> Track:
@@ -40,7 +44,10 @@ def vehicle_from_row(row: models.Vehicle) -> Vehicle:
 
 
 def compute_lap(track: Track, vehicle: Vehicle, control_points: list, n_samples: int = 600):
-    """control_points: lista de objetos com .s e .alpha, ordenada por s."""
+    """control_points: lista de objetos com .s e .alpha, ordenada por s.
+
+    O resultado tem `n_samples * _OVERSAMPLING` pontos; `lap_response` devolve `n_samples`.
+    """
     pairs = sorted((float(cp.s) % track.length, float(cp.alpha)) for cp in control_points)
     s_list: list[float] = []
     a_list: list[float] = []
@@ -52,6 +59,23 @@ def compute_lap(track: Track, vehicle: Vehicle, control_points: list, n_samples:
     s_ctrl = np.array(s_list)
     alphas = np.array(a_list)
     alphas = clamp_alphas(track, s_ctrl, alphas)
-    raceline = raceline_from_alphas(track, s_ctrl, alphas, n_samples=n_samples)
+    raceline = raceline_from_alphas(track, s_ctrl, alphas, n_samples=n_samples * _OVERSAMPLING)
     result = solve(vehicle, raceline)
     return raceline, result
+
+
+def lap_response(raceline: Raceline, result: LapResult) -> schemas.LapResponse:
+    def thin(values):
+        return values[::_OVERSAMPLING].tolist()
+
+    return schemas.LapResponse(
+        lap_time=result.lap_time,
+        length=raceline.length,
+        x=thin(raceline.x),
+        y=thin(raceline.y),
+        s=thin(raceline.s),
+        v=thin(result.v),
+        v_grip=thin(result.v_grip),
+        station=thin(raceline.station),
+        time=thin(result.time),
+    )
