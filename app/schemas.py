@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field
 
+from engine.geometry import EDGE_MARGIN
+
 
 class ControlPoint(BaseModel):
     s: float = Field(description="posição na center line em metros")
@@ -70,8 +72,8 @@ class OptimizeRequest(BaseModel):
     track_id: int
     vehicle_id: int | None = None
     vehicle: VehicleIn | None = None
-    n_ctrl: int = Field(default=96, ge=12, le=300)
-    margin: float = Field(default=1.0, ge=0.0, le=5.0)
+    n_ctrl: int = Field(default=96, ge=12, le=300, description="máximo de pontos de controle")
+    margin: float = Field(default=EDGE_MARGIN, ge=0.0, le=5.0, description="distância mínima da borda (m)")
 
 
 class OptimizeResponse(BaseModel):

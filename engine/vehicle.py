@@ -21,8 +21,16 @@ class Vehicle:
     crr: float = 0.0
     v_max: float = 100.0
 
+    @property
+    def downforce_gain(self) -> float:
+        return 0.5 * RHO_AIR * self.cl_a / (self.mass * G)
+
+    @property
+    def drag_gain(self) -> float:
+        return 0.5 * RHO_AIR * self.cd_a / self.mass
+
     def load_factor(self, v: np.ndarray) -> np.ndarray:
-        return 1.0 + 0.5 * RHO_AIR * self.cl_a * np.asarray(v) ** 2 / (self.mass * G)
+        return 1.0 + self.downforce_gain * np.asarray(v) ** 2
 
     def a_lat_at(self, v: np.ndarray) -> np.ndarray:
         return self.a_lat_max * self.load_factor(v)
@@ -33,7 +41,7 @@ class Vehicle:
 
     def drag_decel(self, v: np.ndarray) -> np.ndarray:
         v = np.asarray(v)
-        return 0.5 * RHO_AIR * self.cd_a * v**2 / self.mass + self.crr * G * self.load_factor(v)
+        return self.drag_gain * v**2 + self.crr * G * self.load_factor(v)
 
     def accel_available(self, v: np.ndarray, a_y: np.ndarray) -> np.ndarray:
         v = np.maximum(v, 1.0)

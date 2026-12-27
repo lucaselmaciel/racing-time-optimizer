@@ -25,46 +25,74 @@ class Raceline:
         return len(self.x)
 
 
-def _lateral_bounds(w_right: np.ndarray, w_left: np.ndarray, margin: float) -> tuple[np.ndarray, np.ndarray]:
+def lateral_bounds(w_right: np.ndarray, w_left: np.ndarray, margin: float) -> tuple[np.ndarray, np.ndarray]:
     return -np.maximum(w_left - margin, 0.1), np.maximum(w_right - margin, 0.1)
 
 
 def clamp_alphas(track: Track, s_ctrl: np.ndarray, alphas: np.ndarray, margin: float = EDGE_MARGIN) -> np.ndarray:
     w_right, w_left = track.widths_at(s_ctrl)
-    return np.clip(alphas, *_lateral_bounds(w_right, w_left, margin))
+    return np.clip(alphas, *lateral_bounds(w_right, w_left, margin))
+
+
+@dataclass
+class LineShape:
+    """Curvatura e comprimento da linha em cada amostra da pista, com as derivadas pelos offsets.
+
+    `ds[i]` vai da amostra i até a i + 1.
+    """
+
+    kappa: np.ndarray
+    ds: np.ndarray
+    # Raiz do comprimento em torno da amostra: a soma de (kappa * root_length)² é a integral de k² ds.
+    root_length: np.ndarray
+    # Pelos offsets da amostra anterior, da atual e da seguinte.
+    kappa_gradient: tuple[np.ndarray, np.ndarray, np.ndarray]
+    bending_gradient: tuple[np.ndarray, np.ndarray, np.ndarray]
+    # Pelos offsets das duas pontas do segmento: quanto ele estica e quanto anda de lado.
+    ds_gradient: tuple[np.ndarray, np.ndarray]
+    ds_rotation: tuple[np.ndarray, np.ndarray]
+
+
+def line_shape(track: Track, offset: np.ndarray) -> LineShape:
+    normal_x, normal_y = track.normal_x, track.normal_y
+    next_x, next_y = np.roll(normal_x, -1), np.roll(normal_y, -1)
+    x = track.x + offset * normal_x
+    y = track.y + offset * normal_y
+    out_x, out_y = np.roll(x, -1) - x, np.roll(y, -1) - y
+    ds = np.hypot(out_x, out_y)
+    out_x, out_y = out_x / ds, out_y / ds
+    in_x, in_y, in_len = np.roll(out_x, 1), np.roll(out_y, 1), np.roll(ds, 1)
+
+    angle = np.arctan2(in_x * out_y - in_y * out_x, in_x * out_x + in_y * out_y)
+    length = 0.5 * (in_len + ds)
+    root_length = np.sqrt(length)
+    kappa = angle / length
+
+    stretch = (-(out_x * normal_x + out_y * normal_y), out_x * next_x + out_y * next_y)
+    rotation = (-(out_x * normal_y - out_y * normal_x), out_x * next_y - out_y * next_x)
+
+    # O ângulo na amostra é a direção do segmento que sai menos a do que chega.
+    turn_out = tuple(r / ds for r in rotation)
+    turn_in = tuple(np.roll(r, 1) for r in turn_out)
+    stretch_in = tuple(np.roll(s, 1) for s in stretch)
+    d_angle = (-turn_in[0], turn_out[0] - turn_in[1], turn_out[1])
+    d_length = (0.5 * stretch_in[0], 0.5 * (stretch[0] + stretch_in[1]), 0.5 * stretch[1])
+
+    return LineShape(
+        kappa=kappa,
+        ds=ds,
+        root_length=root_length,
+        kappa_gradient=tuple((da - kappa * dl) / length for da, dl in zip(d_angle, d_length)),
+        bending_gradient=tuple((da - 0.5 * kappa * dl) / root_length for da, dl in zip(d_angle, d_length)),
+        ds_gradient=stretch,
+        ds_rotation=rotation,
+    )
 
 
 def _bending(track: Track, offset: np.ndarray) -> tuple[np.ndarray, tuple[np.ndarray, np.ndarray, np.ndarray]]:
-    """Curvatura da linha em cada amostra e a derivada dela pelos offsets vizinhos.
-
-    O resíduo é ângulo / sqrt(comprimento), medido na própria linha: a soma dos
-    quadrados é a integral de k² ds. As derivadas são em relação ao offset da
-    amostra anterior, da atual e da seguinte.
-    """
-    x = track.x + offset * track.normal_x
-    y = track.y + offset * track.normal_y
-    out_x, out_y = np.roll(x, -1) - x, np.roll(y, -1) - y
-    in_x, in_y = np.roll(out_x, 1), np.roll(out_y, 1)
-    out_len, in_len = np.hypot(out_x, out_y), np.hypot(in_x, in_y)
-
-    angle = np.arctan2(in_x * out_y - in_y * out_x, in_x * out_x + in_y * out_y)
-    length = 0.5 * (in_len + out_len)
-    weight = 1.0 / np.sqrt(length)
-    residual = angle * weight
-
-    def derivative(shift: int, sign_in: float, sign_out: float) -> np.ndarray:
-        nx, ny = np.roll(track.normal_x, shift), np.roll(track.normal_y, shift)
-        d_angle = (
-            sign_out * (out_x * ny - out_y * nx) / out_len**2
-            - sign_in * (in_x * ny - in_y * nx) / in_len**2
-        )
-        d_length = 0.5 * (
-            sign_out * (out_x * nx + out_y * ny) / out_len
-            + sign_in * (in_x * nx + in_y * ny) / in_len
-        )
-        return weight * d_angle - 0.5 * residual / length * d_length
-
-    return residual, (derivative(1, -1.0, 0.0), derivative(0, 1.0, -1.0), derivative(-1, 0.0, 1.0))
+    """Resíduo cuja soma dos quadrados é a integral de k² ds, e as derivadas dele."""
+    shape = line_shape(track, offset)
+    return shape.kappa * shape.root_length, shape.bending_gradient
 
 
 def minimize_bending(
@@ -79,7 +107,7 @@ def minimize_bending(
 
     Gauss-Newton: cada passo é um QP que já respeita os limites da pista.
     """
-    lower, upper = _lateral_bounds(track.w_right, track.w_left, margin)
+    lower, upper = lateral_bounds(track.w_right, track.w_left, margin)
     offset = np.clip(start, lower, upper)
     residual, (d_prev, d_here, d_next) = _bending(track, offset)
     cost = float(residual @ residual)

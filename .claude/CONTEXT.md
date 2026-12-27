@@ -173,4 +173,5 @@ racing-line-optimizer/
 - **Modelo de veículo:** GG constante na Fase 2; dependência de velocidade (downforce/GGV) fica para a Fase 4.
 - **Pontos de controle:** o usuário cria os próprios pontos clicando na pista (mínimo 3); arrasta para ajustar, duplo clique remove.
 - **Traçado entre os pontos (2026-12-27):** menor curvatura com os limites da pista dentro do cálculo (`engine/geometry.py` + `engine/qp.py`); o otimizador usa a mesma função, sem pontos fixos. Substitui a spline em x/y com corte na borda: o corte criava quinas, e o tempo de volta dependia do número de amostras.
+- **Otimização por veículo (2026-12-27):** o botão minimiza o tempo de volta simulado, e não mais a curvatura (`engine/optimizer.py`). Parte da linha de menor curvatura e segue o gradiente do tempo, calculado de trás para frente pelo perfil de velocidade (`engine/sensitivity.py`). É um ótimo local do modelo QSS, não um MLTP completo.
 - **Persistência:** PostgreSQL (Docker Compose) via SQLAlchemy; dados iniciais via seed idempotente (`python -m app.seed`) — pista Silverstone (TUM) + 2 veículos de exemplo + traçado padrão na center line.

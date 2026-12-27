@@ -40,7 +40,7 @@ Configuração via `.env` (copie de `.env.example`):
 - **Clique** na pista cria um ponto de controle (mínimo 3 para calcular).
 - **Arraste** um ponto para ajustar o traçado — o tempo de volta recalcula em tempo real.
 - **Duplo clique** remove o ponto.
-- **Otimizar traçado** roda o QP de curvatura mínima e substitui os pontos pelo traçado ótimo (96 pontos, editáveis); o traçado anterior fica em cinza para comparação, com o delta no rodapé.
+- **Otimizar traçado** busca o menor tempo de volta **para o veículo selecionado**, com os parâmetros que estiverem no painel, e substitui os pontos pelo traçado encontrado (até 96 pontos, editáveis, concentrados onde a linha mais precisa deles). O traçado anterior fica em cinza para comparação, com o delta no rodapé. Ao trocar de veículo, otimize de novo: a melhor linha de um carro pode ser segundos pior para outro.
 - O painel lateral permite trocar pista/veículo, editar os parâmetros do carro (recálculo reativo, sem persistir) e salvar traçados nomeados no banco. O campo **Cl·A** controla o downforce: o grip cresce com a velocidade (GGV).
 - O traçado é colorido pela velocidade (escuro = lento, claro = rápido); o gráfico inferior mostra o perfil de velocidade e o limite de grip.
 - Entre os pontos de controle, a linha é a de **menor curvatura que cabe na pista**: ela passa pelos pontos e respeita as bordas, com 0,5 m de margem. Por isso poucos pontos já dão um traçado bom; cada ponto extra serve para desviar dele.
