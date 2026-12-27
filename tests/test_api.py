@@ -103,6 +103,23 @@ def test_saving_creates_and_replaces_trajectories(client):
     assert saved["Norisring — Kart"]["control_points"] == CONTROL_POINTS
 
 
+def test_renaming_keeps_points_and_id(client):
+    payload = dict(name="antes", track_id=1, control_points=CONTROL_POINTS)
+    created = client.post("/api/trajectories", json=payload).json()
+    renamed = client.put(f"/api/trajectories/{created['id']}", json={**payload, "name": "depois"})
+    assert renamed.status_code == 200
+    assert client.get("/api/trajectories").json() == [{**created, "name": "depois"}]
+
+
+def test_deleting_removes_only_that_trajectory(client):
+    payload = dict(track_id=1, control_points=CONTROL_POINTS)
+    first = client.post("/api/trajectories", json={**payload, "name": "a"}).json()
+    second = client.post("/api/trajectories", json={**payload, "name": "b"}).json()
+    assert client.delete(f"/api/trajectories/{first['id']}").status_code == 204
+    assert [t["id"] for t in client.get("/api/trajectories").json()] == [second["id"]]
+    assert client.delete(f"/api/trajectories/{first['id']}").status_code == 404
+
+
 def test_rejects_too_long_names(client):
     payload = dict(name="x" * 101, track_id=1, control_points=CONTROL_POINTS)
     assert client.post("/api/trajectories", json=payload).status_code == 422

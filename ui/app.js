@@ -375,6 +375,8 @@ function render() {
   drawTrack();
   drawSpeedChart();
   $("stat-points").textContent = String(state.controlPoints.length);
+  // Renomear e excluir só valem para um traçado salvo.
+  $("rename-trajectory").disabled = $("delete-trajectory").disabled = state.trajectoryId === null;
   if (state.lap) {
     $("lap-time").textContent = formatLapTime(state.lap.lap_time);
     $("stat-length").textContent = (state.lap.length / 1000).toFixed(3) + " km";
@@ -665,6 +667,17 @@ $("optimize").addEventListener("click", async () => {
   }
 });
 
+// Recarrega a lista e volta para o traçado `id`, mantendo os pontos que estão na tela.
+async function reloadKeeping(id, name) {
+  const points = state.controlPoints;
+  await loadTrajectories();
+  state.trajectoryId = id;
+  state.controlPoints = points;
+  $("trajectory-select").value = String(id);
+  $("trajectory-name").value = name;
+  await recompute();
+}
+
 $("save-trajectory").addEventListener("click", async () => {
   if (!state.track || state.controlPoints.length < 3) {
     setStatus("defina ao menos 3 pontos antes de salvar", true);
@@ -677,22 +690,50 @@ $("save-trajectory").addEventListener("click", async () => {
   const existing = sameName.find((t) => t.id === state.trajectoryId) || sameName[0];
   if (existing && !confirm(`Já existe um traçado "${name}" nesta pista. Substituir?`)) return;
   try {
-    if (existing) {
-      await postJSON(`/api/trajectories/${existing.id}`, payload, "PUT");
-      state.trajectoryId = existing.id;
-    } else {
-      const created = await postJSON("/api/trajectories", payload);
-      state.trajectoryId = created.id;
-    }
+    const saved = existing
+      ? await postJSON(`/api/trajectories/${existing.id}`, payload, "PUT")
+      : await postJSON("/api/trajectories", payload);
+    await reloadKeeping(saved.id, name);
     setStatus(`traçado "${name}" salvo`);
-    const keepId = state.trajectoryId, keepPoints = state.controlPoints;
+  } catch (err) {
+    setStatus(err.message, true);
+  }
+});
+
+$("rename-trajectory").addEventListener("click", async () => {
+  const selected = state.trajectories.find((t) => t.id === state.trajectoryId);
+  if (!selected) return;
+  const name = $("trajectory-name").value.trim();
+  if (!name || name === selected.name) {
+    setStatus("digite o novo nome no campo e clique em Renomear", true);
+    $("trajectory-name").focus();
+    return;
+  }
+  if (state.trajectories.some((t) => t.name === name)) {
+    setStatus(`já existe um traçado "${name}" nesta pista`, true);
+    return;
+  }
+  try {
+    // Só o nome muda: vão os pontos salvos, e não os que estão em edição na tela.
+    await postJSON(`/api/trajectories/${selected.id}`, {
+      name, track_id: selected.track_id, control_points: selected.control_points,
+    }, "PUT");
+    await reloadKeeping(selected.id, name);
+    setStatus(`traçado "${selected.name}" renomeado para "${name}"`);
+  } catch (err) {
+    setStatus(err.message, true);
+  }
+});
+
+$("delete-trajectory").addEventListener("click", async () => {
+  const selected = state.trajectories.find((t) => t.id === state.trajectoryId);
+  if (!selected) return;
+  if (!confirm(`Excluir o traçado "${selected.name}"? Não dá para desfazer.`)) return;
+  try {
+    await api(`/api/trajectories/${selected.id}`, { method: "DELETE" });
     await loadTrajectories();
-    // Mantém a seleção atual em vez de voltar para o primeiro da lista.
-    state.trajectoryId = keepId;
-    state.controlPoints = keepPoints;
-    $("trajectory-select").value = String(keepId);
-    $("trajectory-name").value = name;
-    recompute();
+    await recompute();
+    setStatus(`traçado "${selected.name}" excluído`);
   } catch (err) {
     setStatus(err.message, true);
   }
