@@ -54,6 +54,12 @@ Configuração via `.env` (copie de `.env.example`):
 .\.venv\Scripts\python -m pytest
 ```
 
+## Validação com telemetria
+
+O modelo foi comparado com as voltas da pole de F1 de 2025 em 11 pistas: é 5,2% mais lento, em média,
+principalmente por falta de grip nas curvas rápidas. Conclusões e método em
+[docs/telemetria](docs/telemetria/README.md); para refazer, `python -m validation.report`.
+
 ## Pistas e veículos
 
 O seed cadastra os **25 circuitos** do
