@@ -33,13 +33,5 @@ def optimize_trajectory(payload: schemas.OptimizeRequest, db: Session = Depends(
 
     return schemas.OptimizeResponse(
         control_points=control_points,
-        lap=schemas.LapResponse(
-            lap_time=result.lap_time,
-            length=raceline.length,
-            x=raceline.x.tolist(),
-            y=raceline.y.tolist(),
-            s=raceline.s.tolist(),
-            v=result.v.tolist(),
-            v_grip=result.v_grip.tolist(),
-        ),
+        lap=services.lap_response(raceline, result),
     )

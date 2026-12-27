@@ -33,12 +33,4 @@ def compute_laptime(payload: schemas.LapRequest, db: Session = Depends(get_db)):
     except ValueError as exc:
         raise HTTPException(422, str(exc))
 
-    return schemas.LapResponse(
-        lap_time=result.lap_time,
-        length=raceline.length,
-        x=raceline.x.tolist(),
-        y=raceline.y.tolist(),
-        s=raceline.s.tolist(),
-        v=result.v.tolist(),
-        v_grip=result.v_grip.tolist(),
-    )
+    return services.lap_response(raceline, result)

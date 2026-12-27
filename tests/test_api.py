@@ -55,9 +55,16 @@ def lap_payload(**vehicle):
 def test_laptime_and_optimize(client):
     lap = client.post("/api/laptime", json=lap_payload())
     assert lap.status_code == 200
+    assert len(lap.json()["station"]) == len(lap.json()["time"]) == len(lap.json()["x"]) == 600
     optimized = client.post("/api/optimize", json=dict(track_id=1, vehicle=VEHICLE))
     assert optimized.status_code == 200
     assert optimized.json()["lap"]["lap_time"] < lap.json()["lap_time"]
+
+
+def test_lap_time_barely_depends_on_returned_samples(client):
+    coarse = client.post("/api/laptime", json=lap_payload()).json()
+    fine = client.post("/api/laptime", json={**lap_payload(), "n_samples": 3000}).json()
+    assert coarse["lap_time"] == pytest.approx(fine["lap_time"], rel=0.003)
 
 
 @pytest.mark.parametrize("field, value", [("v_max", 0), ("mass", 0), ("cd_a", -0.1), ("crr", -0.01)])

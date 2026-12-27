@@ -79,6 +79,10 @@ class LapResponse(BaseModel):
     s: list[float]
     v: list[float]
     v_grip: list[float]
+    # Posição na linha central (m) e tempo desde a largada (s): permitem comparar duas
+    # voltas no mesmo ponto da pista.
+    station: list[float]
+    time: list[float]
 
 
 class OptimizeRequest(BaseModel):
