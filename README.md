@@ -30,7 +30,10 @@ python -m venv .venv                                   # ambiente
 
 Abra <http://localhost:8000>. Outros alvos: `make test`, `make seed`, `make db-down`, `make help`.
 
-Configuração via `.env` (ver `.env.example`); padrão: `postgresql+psycopg://racing:racing@localhost:5432/racing_line`.
+Configuração via `.env` (copie de `.env.example`):
+
+- `DB_PORT`: porta do Postgres na sua máquina, usada pelo Docker Compose e pela aplicação. Padrão: `5432`. Se ela já estiver em uso por outro projeto, use por exemplo `DB_PORT=5433`.
+- `DATABASE_URL`: opcional, para usar um banco fora do Docker Compose. Preenchida, ela ignora a `DB_PORT`.
 
 ## Uso da UI
 
