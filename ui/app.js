@@ -8,6 +8,7 @@ const state = {
   vehicle: null,      // cópia editável dos parâmetros
   trajectories: [],
   trajectoryId: null,
+  suggestedName: null, // nome proposto pela última otimização
   controlPoints: [],  // [{s, alpha}]
   lap: null,          // resposta de /api/laptime
   ghost: null,        // traçado anterior à otimização: {x, y, lapTime}
@@ -29,11 +30,27 @@ const COLOR_MUTED = "#898781";
 const COLOR_TEXT = "#c3c2b7";
 
 // ---------- API ----------
+// Campo da API → campo do formulário, quando a unidade muda.
+const FORM_PARAM = { power: "power_kw", v_max: "v_max_kmh" };
+
+// O detalhe de um erro 422 de validação é uma lista de {loc, type, msg, ctx}.
+function errorMessage(detail) {
+  if (!Array.isArray(detail)) return detail;
+  return detail.map(({ loc, type, msg, ctx }) => {
+    const field = loc[loc.length - 1];
+    const input = document.querySelector(`[data-param="${FORM_PARAM[field] || field}"]`);
+    const label = input ? input.parentElement.querySelector("label").textContent : field;
+    if (type === "greater_than") return `${label}: deve ser maior que ${ctx.gt}`;
+    if (type === "greater_than_equal") return `${label}: não pode ser menor que ${ctx.ge}`;
+    return `${label}: ${msg}`;
+  }).join("; ");
+}
+
 async function api(path, options) {
   const res = await fetch(path, options);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail || `${res.status} ${res.statusText}`);
+    throw new Error(errorMessage(body.detail) || `${res.status} ${res.statusText}`);
   }
   return res.status === 204 ? null : res.json();
 }
@@ -605,6 +622,18 @@ $("trajectory-select").addEventListener("change", (e) => {
   recompute();
 });
 
+// Solta o traçado carregado: os pontos atuais passam a ser um traçado novo, com
+// `name` como sugestão. Um nome digitado pelo usuário é mantido.
+function startNewTrajectory(name) {
+  const input = $("trajectory-name");
+  const current = input.value.trim();
+  const isSaved = state.trajectories.some((t) => t.name === current);
+  if (!current || isSaved || current === state.suggestedName) input.value = name;
+  state.suggestedName = name;
+  state.trajectoryId = null;
+  $("trajectory-select").value = "";
+}
+
 $("optimize").addEventListener("click", async () => {
   if (!state.track || !state.vehicle) return;
   const btn = $("optimize");
@@ -620,6 +649,7 @@ $("optimize").addEventListener("click", async () => {
     state.ghost = before;
     state.controlPoints = res.control_points.map((cp) => ({ ...cp }));
     state.lap = res.lap;
+    startNewTrajectory(`${state.track.name} — ${state.vehicle.name}`);
     if (before) {
       const delta = before.lapTime - res.lap.lap_time;
       const sign = delta >= 0 ? "-" : "+";
@@ -642,9 +672,14 @@ $("save-trajectory").addEventListener("click", async () => {
   }
   const name = $("trajectory-name").value.trim() || "sem nome";
   const payload = { name, track_id: state.track.id, control_points: state.controlPoints };
+  // O nome decide: nome novo cria outro traçado; nome já usado substitui, com confirmação.
+  const sameName = state.trajectories.filter((t) => t.name === name);
+  const existing = sameName.find((t) => t.id === state.trajectoryId) || sameName[0];
+  if (existing && !confirm(`Já existe um traçado "${name}" nesta pista. Substituir?`)) return;
   try {
-    if (state.trajectoryId !== null) {
-      await postJSON(`/api/trajectories/${state.trajectoryId}`, payload, "PUT");
+    if (existing) {
+      await postJSON(`/api/trajectories/${existing.id}`, payload, "PUT");
+      state.trajectoryId = existing.id;
     } else {
       const created = await postJSON("/api/trajectories", payload);
       state.trajectoryId = created.id;

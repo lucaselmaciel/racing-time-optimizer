@@ -1,0 +1,109 @@
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app import models, services
+from app.db import Base, get_db
+from app.main import app
+from engine import load_track_csv
+
+VEHICLE = dict(
+    name="GT", mass=1300.0, power=370_000.0, a_accel_max=9.0, a_brake_max=14.0,
+    a_lat_max=13.0, cd_a=1.0, cl_a=1.2, crr=0.012, v_max=85.0,
+)
+CONTROL_POINTS = [dict(s=s, alpha=0.0) for s in (100.0, 900.0, 1700.0)]
+
+
+@compiles(JSONB, "sqlite")
+def _jsonb_as_json(element, compiler, **kwargs):
+    # Os testes usam SQLite em memória, para não depender do Docker.
+    return "JSON"
+
+
+@pytest.fixture
+def session_factory():
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine, expire_on_commit=False)
+
+
+@pytest.fixture
+def client(session_factory):
+    def override():
+        with session_factory() as db:
+            yield db
+
+    with session_factory() as db:
+        columns = load_track_csv("data/tracks/norisring.csv")
+        db.add(models.Track(id=1, name="Norisring", points=[list(map(float, p)) for p in zip(*columns)]))
+        db.commit()
+    services.invalidate_track(1)
+    app.dependency_overrides[get_db] = override
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+    services.invalidate_track(1)
+
+
+def lap_payload(**vehicle):
+    return dict(track_id=1, vehicle={**VEHICLE, **vehicle}, control_points=CONTROL_POINTS)
+
+
+def test_laptime_and_optimize(client):
+    lap = client.post("/api/laptime", json=lap_payload())
+    assert lap.status_code == 200
+    optimized = client.post("/api/optimize", json=dict(track_id=1, vehicle=VEHICLE))
+    assert optimized.status_code == 200
+    assert optimized.json()["lap"]["lap_time"] < lap.json()["lap_time"]
+
+
+@pytest.mark.parametrize("field, value", [("v_max", 0), ("mass", 0), ("cd_a", -0.1), ("crr", -0.01)])
+def test_rejects_impossible_vehicle(client, field, value):
+    for path in ("/api/laptime", "/api/optimize"):
+        response = client.post(path, json=lap_payload(**{field: value}))
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"][-1] == field
+
+
+def test_accepts_lift(client):
+    assert client.post("/api/laptime", json=lap_payload(cl_a=-0.2)).status_code == 200
+
+
+def test_duplicate_vehicle_name_is_a_conflict(client):
+    assert client.post("/api/vehicles", json=VEHICLE).status_code == 201
+    assert client.post("/api/vehicles", json=VEHICLE).status_code == 409
+
+    other = client.post("/api/vehicles", json={**VEHICLE, "name": "Kart"}).json()
+    assert client.put(f"/api/vehicles/{other['id']}", json=VEHICLE).status_code == 409
+    assert [v["name"] for v in client.get("/api/vehicles").json()] == ["GT", "Kart"]
+
+
+def test_lists_old_vehicle_outside_the_limits(client, session_factory):
+    with session_factory() as db:
+        db.add(models.Vehicle(**{**VEHICLE, "v_max": 0.0}))
+        db.commit()
+    response = client.get("/api/vehicles")
+    assert response.status_code == 200
+    assert response.json()[0]["v_max"] == 0.0
+
+
+def test_saving_creates_and_replaces_trajectories(client):
+    payload = dict(name="Norisring — GT", track_id=1, control_points=CONTROL_POINTS)
+    first = client.post("/api/trajectories", json=payload).json()
+    second = client.post("/api/trajectories", json={**payload, "name": "Norisring — Kart"}).json()
+    assert first["id"] != second["id"]
+
+    moved = [{**point, "alpha": 1.0} for point in CONTROL_POINTS]
+    client.put(f"/api/trajectories/{first['id']}", json={**payload, "control_points": moved})
+    saved = {t["name"]: t for t in client.get("/api/trajectories", params={"track_id": 1}).json()}
+    assert saved["Norisring — GT"]["control_points"] == moved
+    assert saved["Norisring — Kart"]["control_points"] == CONTROL_POINTS
+
+
+def test_rejects_too_long_names(client):
+    payload = dict(name="x" * 101, track_id=1, control_points=CONTROL_POINTS)
+    assert client.post("/api/trajectories", json=payload).status_code == 422
+    assert client.post("/api/vehicles", json={**VEHICLE, "name": "x" * 101}).status_code == 422

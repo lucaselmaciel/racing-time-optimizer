@@ -29,20 +29,33 @@ class TrackDetail(BaseModel):
 
 
 class VehicleIn(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=100)
     mass: float = Field(gt=0)
     power: float = Field(gt=0, description="W")
     a_accel_max: float = Field(gt=0)
     a_brake_max: float = Field(gt=0)
     a_lat_max: float = Field(gt=0)
-    cd_a: float = 0.0
-    cl_a: float = 0.0
-    crr: float = 0.0
-    v_max: float = 100.0
+    cd_a: float = Field(default=0.0, ge=0)
+    cl_a: float = Field(default=0.0, description="m²; negativo = sustentação")
+    crr: float = Field(default=0.0, ge=0)
+    v_max: float = Field(default=100.0, gt=0, description="m/s")
+
+    model_config = {"allow_inf_nan": False}
 
 
-class VehicleOut(VehicleIn):
+class VehicleOut(BaseModel):
+    # Sem os limites de VehicleIn: um veículo antigo fora deles ainda precisa ser listado.
     id: int
+    name: str
+    mass: float
+    power: float
+    a_accel_max: float
+    a_brake_max: float
+    a_lat_max: float
+    cd_a: float
+    cl_a: float
+    crr: float
+    v_max: float
 
     model_config = {"from_attributes": True}
 
@@ -82,7 +95,7 @@ class OptimizeResponse(BaseModel):
 
 
 class TrajectoryIn(BaseModel):
-    name: str
+    name: str = Field(max_length=100)
     track_id: int
     control_points: list[ControlPoint] = Field(min_length=3)
 
