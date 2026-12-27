@@ -542,6 +542,7 @@ function vehicleToForm() {
   set("power_kw", Math.round(v.power / 1000));
   set("a_accel_max", v.a_accel_max);
   set("a_brake_max", v.a_brake_max);
+  set("a_brake_cap", v.a_brake_cap ?? "");
   set("a_lat_max", v.a_lat_max);
   set("cd_a", v.cd_a);
   set("cl_a", v.cl_a);
@@ -557,6 +558,8 @@ function formToVehicle() {
     power: get("power_kw") * 1000,
     a_accel_max: get("a_accel_max"),
     a_brake_max: get("a_brake_max"),
+    // Vazio é "sem teto", e não zero.
+    a_brake_cap: document.querySelector('[data-param="a_brake_cap"]').value === "" ? null : get("a_brake_cap"),
     a_lat_max: get("a_lat_max"),
     cd_a: get("cd_a"),
     cl_a: get("cl_a"),

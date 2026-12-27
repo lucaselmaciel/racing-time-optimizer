@@ -2,38 +2,36 @@
 
 > Gerado por `python -m validation.report`. Não edite à mão: as conclusões estão no [README](README.md).
 
-Volta da pole de 2025 contra o veículo "Fórmula (alto grip)" no traçado otimizado, em 11 pistas.
-Diferença positiva: o modelo é mais lento. Acelerações em m/s².
+Volta da pole de 2025 contra dois veículos do projeto, cada um no traçado otimizado para ele, em 11 pistas:
+"Fórmula (alto grip)" e "Fórmula 1 2025", esta calibrada com estas mesmas voltas. O erro em pistas fora do ajuste está em
+[calibracao.md](calibracao.md). Diferença positiva: o modelo é mais lento. Acelerações em m/s².
 
 ## Tempo de volta
 
-| Pista | Pole (s) | Modelo (s) | Diferença | Só com o grip corrigido |
-| --- | ---: | ---: | ---: | ---: |
-| Austin | 92,51 | 96,34 | +4,1% | −2,6% |
-| Budapest | 75,37 | 80,67 | +7,0% | −0,9% |
-| Mexico City | 75,59 | 77,99 | +3,2% | −3,3% |
-| Montreal | 70,90 | 75,63 | +6,7% | +1,8% |
-| Monza | 78,79 | 84,64 | +7,4% | +0,8% |
-| Sakhir | 89,84 | 91,12 | +1,4% | −4,7% |
-| Sao Paulo | 69,51 | 71,43 | +2,8% | −4,2% |
-| Silverstone | 84,89 | 89,27 | +5,2% | −2,0% |
-| Spa | 100,56 | 107,50 | +6,9% | +1,2% |
-| Spielberg | 63,97 | 69,15 | +8,1% | +1,8% |
-| Suzuka | 86,98 | 91,26 | +4,9% | −1,9% |
-| **Erro médio, sem sinal** |  |  | 5,2% | 2,3% |
+| Pista | Pole (s) | Alto grip (s) | Diferença | F1 2025 (s) | Diferença |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Austin | 92,51 | 96,34 | +4,1% | 92,95 | +0,5% |
+| Budapest | 75,37 | 80,67 | +7,0% | 76,90 | +2,0% |
+| Mexico City | 75,59 | 77,99 | +3,2% | 75,84 | +0,3% |
+| Montreal | 70,90 | 75,63 | +6,7% | 74,12 | +4,5% |
+| Monza | 78,79 | 84,64 | +7,4% | 80,19 | +1,8% |
+| Sakhir | 89,84 | 91,12 | +1,4% | 88,04 | −2,0% |
+| Sao Paulo | 69,51 | 71,43 | +2,8% | 68,20 | −1,9% |
+| Silverstone | 84,89 | 89,27 | +5,2% | 83,72 | −1,4% |
+| Spa | 100,56 | 107,50 | +6,9% | 102,13 | +1,6% |
+| Spielberg | 63,97 | 69,15 | +8,1% | 66,68 | +4,2% |
+| Suzuka | 86,98 | 91,26 | +4,9% | 87,17 | +0,2% |
+| **Média** |  |  | +5,2% |  | +0,9% |
+| **Erro médio, sem sinal** |  |  | 5,2% |  | 1,9% |
 
-Na última coluna, só o grip em curva muda. Para cada pista ele é ajustado com as curvas das outras, nunca com as dela.
-Com todas juntas, o ajuste dá a_lat = 19,1 + 6,70·v²/1000; o modelo usa
-17,0 + 4,95·v²/1000.
+## Velocidade nas curvas
 
-## Curvas
-
-| Curvas | Quantidade | Velocidade do modelo | Grip real estimado | Grip do modelo |
-| --- | ---: | ---: | ---: | ---: |
-| Lentas (até 100 km/h) | 22 | −3,1% | 21,3 | 19,5 |
-| Médias (100–150 km/h) | 27 | −12,7% | 27,0 | 22,6 |
-| Rápidas (150–200 km/h) | 15 | −15,3% | 37,2 | 29,1 |
-| Muito rápidas (acima de 200 km/h) | 9 | −18,9% | 43,5 | 35,0 |
+| Curvas | Quantidade | Alto grip | F1 2025 | Grip real estimado | Grip da F1 2025 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lentas (até 100 km/h) | 22 | −3,1% | +4,0% | 19,9 | 20,9 |
+| Médias (100–150 km/h) | 27 | −12,7% | −1,4% | 25,4 | 25,1 |
+| Rápidas (150–200 km/h) | 15 | −15,3% | −2,5% | 36,5 | 33,8 |
+| Muito rápidas (acima de 200 km/h) | 9 | −18,9% | +6,2% | 40,7 | 41,5 |
 
 Mediana de cada grupo. O grip real é estimado pela velocidade mínima, supondo o mesmo raio de curva do modelo.
 
@@ -43,16 +41,17 @@ Mediana de cada grupo. O grip real é estimado pela velocidade mínima, supondo 
 
 ## Freada e aceleração
 
-| Velocidade (km/h) | Freada real | Freada modelo | Aceleração real | Aceleração real com DRS | Aceleração modelo |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 100–140 | 19,2 | 27,7 | – | – | 16,0 |
-| 140–180 | 32,6 | 33,6 | – | – | 13,5 |
-| 180–220 | 39,7 | 41,2 | 8,6 | 10,5 | 9,2 |
-| 220–260 | 44,7 | 50,5 | 5,2 | 6,7 | 5,8 |
-| 260–300 | 45,0 | 61,5 | 2,6 | 3,8 | 2,7 |
-| 300–340 | 46,3 | 74,2 | 0,8 | 1,5 | 0,0 |
+| Velocidade (km/h) | Freada real | Alto grip | F1 2025 | Aceleração real | Alto grip | F1 2025 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100–140 | 19,2 | 27,7 | 25,0 | – | 16,0 | 14,7 |
+| 140–180 | 32,6 | 33,6 | 31,1 | – | 13,5 | 11,8 |
+| 180–220 | 39,7 | 41,2 | 38,9 | 8,8 | 9,2 | 8,4 |
+| 220–260 | 44,7 | 50,5 | 44,4 | 5,4 | 5,8 | 5,7 |
+| 260–300 | 45,0 | 61,5 | 45,5 | 3,1 | 2,7 | 3,3 |
+| 300–340 | 46,3 | 74,2 | 46,8 | 1,2 | 0,0 | 1,1 |
 
-Freada: percentil 95. Aceleração: mediana com o acelerador cravado. As duas já descontam subidas e descidas.
+Freada: percentil 95. Aceleração: mediana com o acelerador cravado, com e sem DRS. As duas já descontam subidas e
+descidas.
 
 ## Pistas fora da comparação
 

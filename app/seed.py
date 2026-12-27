@@ -27,6 +27,20 @@ VEHICLES = [
         crr=0.012,
         v_max=95.0,
     ),
+    # Calibrada com as voltas da pole de 2025: ver docs/telemetria/calibracao.md.
+    dict(
+        name="Fórmula 1 2025",
+        mass=808.0,
+        power=478_000.0,
+        a_accel_max=11.0,
+        a_brake_max=17.05,
+        a_brake_cap=41.2,
+        a_lat_max=17.65,
+        cd_a=0.856,
+        cl_a=4.82,
+        crr=0.012,
+        v_max=100.0,
+    ),
     dict(
         name="GT (grip moderado)",
         mass=1300.0,
@@ -167,6 +181,9 @@ def migrate() -> None:
     with engine.begin() as conn:
         conn.execute(text(
             "ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS cl_a DOUBLE PRECISION NOT NULL DEFAULT 0"
+        ))
+        conn.execute(text(
+            "ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS a_brake_cap DOUBLE PRECISION"
         ))
 
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import sqrt
+from math import inf, sqrt
 
 import numpy as np
 
@@ -62,6 +62,7 @@ def speed_profile(vehicle: Vehicle, kappa: np.ndarray, ds: np.ndarray) -> SpeedP
     limited_by = [LIMITED_BY_GRIP] * n
 
     a_accel, a_brake, a_lat = vehicle.a_accel_max, vehicle.a_brake_max, vehicle.a_lat_max
+    brake_cap = inf if vehicle.a_brake_cap is None else vehicle.a_brake_cap
     downforce, drag = vehicle.downforce_gain, vehicle.drag_gain
     rolling = vehicle.crr * G
     specific_power = vehicle.power / vehicle.mass
@@ -96,7 +97,7 @@ def speed_profile(vehicle: Vehicle, kappa: np.ndarray, ds: np.ndarray) -> SpeedP
             v2 = vj * vj
             load = 1.0 + downforce * v2
             used = min(max(v2 * k[j] / (a_lat * load), 0.0), 1.0)
-            a = a_brake * load * sqrt(1.0 - used * used) + drag * v2 + rolling * load
+            a = min(a_brake * load, brake_cap) * sqrt(1.0 - used * used) + drag * v2 + rolling * load
             reach2 = v2 + 2.0 * a * step[i]
             if 0.0 <= reach2 < v[i] * v[i]:
                 v[i] = sqrt(reach2)

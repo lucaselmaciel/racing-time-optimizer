@@ -41,7 +41,7 @@ Configuração via `.env` (copie de `.env.example`):
 - **Arraste** um ponto para ajustar o traçado — o tempo de volta recalcula em tempo real.
 - **Duplo clique** remove o ponto.
 - **Otimizar traçado** busca o menor tempo de volta **para o veículo selecionado**, com os parâmetros que estiverem no painel, e substitui os pontos pelo traçado encontrado (até 96 pontos, editáveis, concentrados onde a linha mais precisa deles). A linha anterior vira a referência da comparação. Ao trocar de veículo, otimize de novo: a melhor linha de um carro pode ser segundos pior para outro.
-- O painel lateral permite trocar pista/veículo, editar os parâmetros do carro (recálculo reativo, sem persistir) e salvar traçados nomeados no banco. O campo **Cl·A** controla o downforce: o grip cresce com a velocidade (GGV).
+- O painel lateral permite trocar pista/veículo, editar os parâmetros do carro (recálculo reativo, sem persistir) e salvar traçados nomeados no banco. O campo **Cl·A** controla o downforce: o grip cresce com a velocidade (GGV). O **teto de freada** é opcional e limita a freada em alta velocidade.
 - **Salvar** segue o nome digitado: nome novo cria outro traçado, e nome já usado na pista pede confirmação antes de substituir. Depois de otimizar, o nome sugerido é "pista — veículo", para cada carro ter o seu.
 - **Renomear** troca o nome do traçado selecionado pelo que estiver digitado, sem salvar os pontos em edição. **Excluir** apaga o traçado selecionado, com confirmação.
 - **Comparar com** mostra o traçado atual contra um salvo, ou contra a linha de antes de otimizar, sempre com o veículo selecionado. A referência aparece tracejada na pista, a velocidade das duas fica no mesmo gráfico, e o gráfico de diferença mostra onde cada uma ganha tempo: abaixo do zero, a atual está na frente. Passe o mouse nos gráficos para ver o ponto na pista.
@@ -56,16 +56,16 @@ Configuração via `.env` (copie de `.env.example`):
 
 ## Validação com telemetria
 
-O modelo foi comparado com as voltas da pole de F1 de 2025 em 11 pistas: é 5,2% mais lento, em média,
-principalmente por falta de grip nas curvas rápidas. Conclusões e método em
-[docs/telemetria](docs/telemetria/README.md); para refazer, `python -m validation.report`.
+O modelo foi comparado com as voltas da pole de F1 de 2025 em 11 pistas. A "Fórmula 1 2025",
+calibrada com elas, erra 1,9% no tempo de volta, em média, e 2,2% em pistas fora do ajuste. Os outros veículos têm
+parâmetros aproximados. Conclusões e método em [docs/telemetria](docs/telemetria/README.md).
 
 ## Pistas e veículos
 
 O seed cadastra os **25 circuitos** do
 [TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database) (Silverstone, Spa,
 Monza, Suzuka, Interlagos/Sao Paulo, Austin, etc. — center line medida por GPS + larguras) e
-**12 categorias de veículo**, do kart ao F1 (Fórmula, IndyCar, LMP/Hypercar, Fórmula E,
+**13 veículos**, do kart ao F1 (Fórmula 1 2025, Fórmula genérica, IndyCar, LMP/Hypercar, Fórmula E,
 Fórmula 4, GT, Stock Car Brasil, TCR, MotoGP, kart e dois carros de rua), com parâmetros
 aproximados de massa, potência, grip mecânico e downforce por categoria.
 

@@ -40,6 +40,7 @@ def vehicle_from_row(row: models.Vehicle) -> Vehicle:
         cl_a=row.cl_a,
         crr=row.crr,
         v_max=row.v_max,
+        a_brake_cap=row.a_brake_cap,
     )
 
 

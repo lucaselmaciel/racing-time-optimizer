@@ -39,6 +39,7 @@ class VehicleIn(BaseModel):
     cl_a: float = Field(default=0.0, description="m²; negativo = sustentação")
     crr: float = Field(default=0.0, ge=0)
     v_max: float = Field(default=100.0, gt=0, description="m/s")
+    a_brake_cap: float | None = Field(default=None, gt=0, description="teto da freada, sem o arrasto (m/s²)")
 
     model_config = {"allow_inf_nan": False}
 
@@ -56,6 +57,7 @@ class VehicleOut(BaseModel):
     cl_a: float
     crr: float
     v_max: float
+    a_brake_cap: float | None
 
     model_config = {"from_attributes": True}
 

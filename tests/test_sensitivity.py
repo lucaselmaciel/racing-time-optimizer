@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -15,13 +17,15 @@ KART = Vehicle(
     a_lat_max=18.0, cd_a=0.6, crr=0.015, v_max=40.0,
 )
 
+CAPPED = replace(FORMULA, name="capped", a_brake_cap=30.0)
+
 
 @pytest.fixture(scope="module")
 def silverstone():
     return build_track(*load_track_csv("data/tracks/silverstone.csv"))
 
 
-@pytest.mark.parametrize("vehicle", [FORMULA, KART], ids=lambda v: v.name)
+@pytest.mark.parametrize("vehicle", [FORMULA, KART, CAPPED], ids=lambda v: v.name)
 def test_matches_finite_differences(silverstone, vehicle):
     line = raceline_from_alphas(silverstone, *optimize_min_curvature(silverstone), n_samples=1000)
     profile = speed_profile(vehicle, line.kappa, line.ds)

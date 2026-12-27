@@ -1,19 +1,18 @@
 # Validação com telemetria real
 
-O modelo foi comparado com as voltas da pole de 2025 em 11 pistas, usando o veículo "Fórmula (alto grip)" no
-traçado otimizado. Conclusões de 27/12/2026; os números completos estão em [resultados.md](resultados.md).
+O modelo foi comparado com as voltas da pole de 2025 em 11 pistas, com dois veículos do projeto, cada um no traçado
+otimizado para ele. Conclusões de 27/12/2026; os números completos estão em [resultados.md](resultados.md).
 
 ## Conclusões
 
-1. **O modelo é 5,2% mais lento que a pole, em média**, sempre para o mesmo lado: de 1,4% em Sakhir a 8,1% em Spielberg.
-2. **O principal motivo é o grip em curva, que cresce pouco com a velocidade.** Nas curvas lentas o modelo perde 3%
-   de velocidade; acima de 200 km/h, perde 19%.
-3. **Corrigir só o grip em curva reduz o erro médio para 2,3%.** Em cada pista, o grip foi ajustado apenas com as
-   curvas das outras 10, então o número vale para uma pista que o ajuste nunca viu.
-4. **Potência e arrasto estão bons.** Entre 180 e 300 km/h, a aceleração do modelo fica a até 0,6 m/s² da real sem
-   DRS. O DRS, que o modelo não tem, acrescenta de 0,7 a 1,9 m/s² e explica parte da velocidade máxima menor.
-5. **A freada em alta velocidade é otimista:** 74 m/s² no modelo contra 46 m/s² na pista, acima de 300 km/h. Isso
-   compensa uma pequena parte do erro de grip.
+1. **A "Fórmula (alto grip)" é 5,2% mais lenta que a pole, em média.** Os parâmetros dela são aproximados. O principal
+   motivo é o grip em curva, que cresce pouco com a velocidade: acima de 200 km/h ela perde 19% nas curvas.
+2. **A "Fórmula 1 2025", calibrada com essas voltas, erra 1,9% em média**, para mais ou para menos. Numa pista que ficou
+   de fora do ajuste, o erro médio é de 2,2% ([calibracao.md](calibracao.md)).
+3. **O que sobra depende da pista.** O modelo é lento em Montreal (+4,5%) e Spielberg (+4,2%) e rápido em Sakhir
+   (−2,0%) e Interlagos (−1,9%). Zebras, asfalto e relevo são os suspeitos, mas nenhum foi medido.
+4. **A freada real tem um teto.** Acima de uns 220 km/h ela para de crescer, perto de 45 m/s² com o arrasto. Por isso o
+   modelo ganhou o parâmetro opcional "teto de freada", que só a "Fórmula 1 2025" usa.
 
 ![Velocidade mínima em cada curva, real e modelo](curvas.svg)
 
@@ -27,20 +26,30 @@ traçado otimizado. Conclusões de 27/12/2026; os números completos estão em [
   os circuitos que mudaram de traçado (Barcelona, Melbourne e Yas Marina) e os que diferem do mapa em algum trecho
   (Shanghai e Zandvoort). Nas pistas aceitas, o máximo é de uns 4 m, dentro do erro de posição.
 
+## Como a "Fórmula 1 2025" foi calibrada
+
+- **Grip em curva:** pela velocidade mínima em cada uma das 73 curvas.
+- **Potência e arrasto:** pela aceleração com o acelerador cravado. O modelo não tem DRS, então o arrasto é a média de
+  uma volta de classificação, com os trechos de DRS incluídos. Deixá-los de fora piorava o erro fora do ajuste.
+- **Tração e freada:** pelo que o carro entrega no limite em cada faixa de velocidade.
+- São valores efetivos, que fazem o modelo andar como o carro, e não a ficha técnica dele.
+
 ## Limites
 
 - O modelo supõe pista plana. Subidas e inclinação lateral não entram, e Spa, por exemplo, tem cerca de 100 m de
   desnível. O efeito disso no tempo não foi medido.
-- O grip real varia com o asfalto, a temperatura e o pneu. Uma única "Fórmula" não vai acertar todas as pistas: com o
-  grip corrigido, os erros ainda vão de −4,7% a +1,8%.
+- O grip real varia com o asfalto, a temperatura e o pneu, e um único veículo não acerta todas as pistas.
 - O grip real é estimado supondo que o piloto usa o mesmo raio de curva do modelo.
+- O otimizador para num ótimo local. Só de arredondar os parâmetros, o tempo em Suzuka mudou 0,8%: diferenças
+  menores que isso, numa pista isolada, não dizem nada sobre o veículo.
 - São 11 voltas, uma por pista e de uma só temporada.
 
 ## Como refazer
 
 ```powershell
-.\.venv\Scripts\python -m validation.report
+.\.venv\Scripts\python -m validation.calibrate   # ajusta o veículo e gera calibracao.md (cerca de 1 minuto)
+.\.venv\Scripts\python -m validation.report      # compara os veículos e gera resultados.md (cerca de 20 segundos)
 ```
 
-Na primeira vez, o download leva cerca de 3 minutos, por causa do limite de 30 pedidos por minuto da OpenF1. Depois, o
-relatório leva cerca de 20 segundos.
+A calibração não altera o projeto: para valer, copie os parâmetros para `app/seed.py` e rode `python -m app.seed`. Na
+primeira vez, o download da telemetria leva cerca de 3 minutos, por causa do limite de 30 pedidos por minuto da OpenF1.

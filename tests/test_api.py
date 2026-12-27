@@ -6,9 +6,10 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import models, services
+from app import models, schemas, services
 from app.db import Base, get_db
 from app.main import app
+from app.seed import VEHICLES
 from engine import load_track_csv
 
 VEHICLE = dict(
@@ -67,12 +68,30 @@ def test_lap_time_barely_depends_on_returned_samples(client):
     assert coarse["lap_time"] == pytest.approx(fine["lap_time"], rel=0.003)
 
 
-@pytest.mark.parametrize("field, value", [("v_max", 0), ("mass", 0), ("cd_a", -0.1), ("crr", -0.01)])
+@pytest.mark.parametrize("field, value", [("v_max", 0), ("mass", 0), ("a_brake_cap", 0), ("cd_a", -0.1), ("crr", -0.01)])
 def test_rejects_impossible_vehicle(client, field, value):
     for path in ("/api/laptime", "/api/optimize"):
         response = client.post(path, json=lap_payload(**{field: value}))
         assert response.status_code == 422
         assert response.json()["detail"][0]["loc"][-1] == field
+
+
+def test_brake_cap_is_optional_and_slows_the_lap(client):
+    free = client.post("/api/laptime", json=lap_payload(a_brake_cap=None)).json()["lap_time"]
+    capped = client.post("/api/laptime", json=lap_payload(a_brake_cap=8.0)).json()["lap_time"]
+    assert client.post("/api/laptime", json=lap_payload()).json()["lap_time"] == free
+    assert capped > free + 0.1
+
+    saved = client.post("/api/vehicles", json={**VEHICLE, "a_brake_cap": 8.0}).json()
+    by_id = client.post(
+        "/api/laptime", json=dict(track_id=1, vehicle_id=saved["id"], control_points=CONTROL_POINTS)
+    )
+    assert by_id.json()["lap_time"] == capped
+
+
+@pytest.mark.parametrize("vehicle", VEHICLES, ids=lambda v: v["name"])
+def test_seeded_vehicles_are_valid(vehicle):
+    assert schemas.VehicleIn(**vehicle).model_dump(exclude_unset=True) == vehicle
 
 
 def test_accepts_lift(client):
