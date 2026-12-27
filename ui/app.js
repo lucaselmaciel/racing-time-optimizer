@@ -609,7 +609,7 @@ $("optimize").addEventListener("click", async () => {
   if (!state.track || !state.vehicle) return;
   const btn = $("optimize");
   btn.disabled = true;
-  setStatus("otimizando traçado (QP de curvatura mínima)…");
+  setStatus("otimizando traçado para este veículo…");
   try {
     // Guarda o traçado atual como ghost para comparação visual.
     const before = state.lap ? { x: state.lap.x, y: state.lap.y, lapTime: state.lap.lap_time } : null;

@@ -1,6 +1,8 @@
 import numpy as np
+import pytest
 
 from engine import Vehicle, build_track, load_track_csv, raceline_from_alphas, solve
+from engine.solver import speed_profile
 
 
 def make_vehicle(**overrides):
@@ -65,3 +67,38 @@ def test_silverstone_laptime_plausible():
     vehicle = make_vehicle(mass=1300.0, power=370_000.0, a_lat_max=14.0, cd_a=1.0, crr=0.012, v_max=85.0)
     result = solve(vehicle, raceline)
     assert 90.0 < result.lap_time < 200.0
+
+
+def reference_speeds(vehicle, kappa, ds, v_grip):
+    """Forward-backward escrito direto com as fórmulas de Vehicle, sem otimização."""
+    v = v_grip.copy()
+    n = len(v)
+    for _ in range(2):
+        for i in range(n):
+            a = vehicle.accel_available(v[i], v[i] ** 2 * abs(kappa[i]))
+            v[(i + 1) % n] = np.fmin(v[(i + 1) % n], np.sqrt(v[i] ** 2 + 2.0 * a * ds[i]))
+    for _ in range(2):
+        for i in range(n - 1, -1, -1):
+            j = (i + 1) % n
+            a = vehicle.brake_available(v[j], v[j] ** 2 * abs(kappa[j]))
+            v[i] = np.fmin(v[i], np.sqrt(v[j] ** 2 + 2.0 * a * ds[i]))
+    return v
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        dict(cd_a=1.0, crr=0.012),
+        dict(mass=750.0, power=520_000.0, cd_a=1.2, cl_a=3.5, crr=0.012),
+        dict(mass=165.0, power=22_000.0, cd_a=0.6, crr=0.015, v_max=40.0),
+        dict(cl_a=-0.5, cd_a=0.8),
+    ],
+    ids=["no_wing", "downforce", "kart", "lift"],
+)
+def test_fast_loop_matches_vehicle_model(overrides):
+    track = build_track(*load_track_csv("data/tracks/silverstone.csv"))
+    raceline = centerline_raceline(track)
+    vehicle = make_vehicle(**overrides)
+    profile = speed_profile(vehicle, raceline.kappa, raceline.ds)
+    expected = reference_speeds(vehicle, raceline.kappa, raceline.ds, profile.v_grip)
+    assert np.allclose(profile.v, expected, rtol=0.0, atol=1e-9)
