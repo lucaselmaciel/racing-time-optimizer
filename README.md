@@ -43,6 +43,7 @@ Configuração via `.env` (copie de `.env.example`):
 - **Otimizar traçado** busca o menor tempo de volta **para o veículo selecionado**, com os parâmetros que estiverem no painel, e substitui os pontos pelo traçado encontrado (até 96 pontos, editáveis, concentrados onde a linha mais precisa deles). O traçado anterior fica em cinza para comparação, com o delta no rodapé. Ao trocar de veículo, otimize de novo: a melhor linha de um carro pode ser segundos pior para outro.
 - O painel lateral permite trocar pista/veículo, editar os parâmetros do carro (recálculo reativo, sem persistir) e salvar traçados nomeados no banco. O campo **Cl·A** controla o downforce: o grip cresce com a velocidade (GGV).
 - **Salvar** segue o nome digitado: nome novo cria outro traçado, e nome já usado na pista pede confirmação antes de substituir. Depois de otimizar, o nome sugerido é "pista — veículo", para cada carro ter o seu.
+- **Renomear** troca o nome do traçado selecionado pelo que estiver digitado, sem salvar os pontos em edição. **Excluir** apaga o traçado selecionado, com confirmação.
 - O traçado é colorido pela velocidade (escuro = lento, claro = rápido); o gráfico inferior mostra o perfil de velocidade e o limite de grip.
 - Entre os pontos de controle, a linha é a de **menor curvatura que cabe na pista**: ela passa pelos pontos e respeita as bordas, com 0,5 m de margem. Por isso poucos pontos já dão um traçado bom; cada ponto extra serve para desviar dele.
 
