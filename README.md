@@ -40,7 +40,7 @@ Configuração via `.env` (ver `.env.example`); padrão: `postgresql+psycopg://r
 - **Otimizar traçado** roda o QP de curvatura mínima e substitui os pontos pelo traçado ótimo (96 pontos, editáveis); o traçado anterior fica em cinza para comparação, com o delta no rodapé.
 - O painel lateral permite trocar pista/veículo, editar os parâmetros do carro (recálculo reativo, sem persistir) e salvar traçados nomeados no banco. O campo **Cl·A** controla o downforce: o grip cresce com a velocidade (GGV).
 - O traçado é colorido pela velocidade (escuro = lento, claro = rápido); o gráfico inferior mostra o perfil de velocidade e o limite de grip.
-- Traçados que "cortariam" a curva por fora dos limites são projetados de volta para dentro da pista antes do cálculo — o lap time é sempre de uma linha legal.
+- Entre os pontos de controle, a linha é a de **menor curvatura que cabe na pista**: ela passa pelos pontos e respeita as bordas, com 0,5 m de margem. Por isso poucos pontos já dão um traçado bom; cada ponto extra serve para desviar dele.
 
 ## Testes
 

@@ -31,7 +31,7 @@ Pista (x, y, w_left, w_right)
         ↓
 Parametrização: traçado = center_line + alpha_i * normal_i   (alpha ∈ [-w_left, +w_right])
         ↓
-Spline cúbica pelos pontos de controle → x(s), y(s)
+Linha de menor curvatura pelos pontos de controle, dentro dos limites → x(s), y(s)
         ↓
 Curvatura κ(s) = (x'y'' - y'x'') / (x'² + y'²)^(3/2)
         ↓
@@ -172,4 +172,5 @@ racing-line-optimizer/
 - **Plataforma:** aplicação web.
 - **Modelo de veículo:** GG constante na Fase 2; dependência de velocidade (downforce/GGV) fica para a Fase 4.
 - **Pontos de controle:** o usuário cria os próprios pontos clicando na pista (mínimo 3); arrasta para ajustar, duplo clique remove.
+- **Traçado entre os pontos (2026-12-27):** menor curvatura com os limites da pista dentro do cálculo (`engine/geometry.py` + `engine/qp.py`); o otimizador usa a mesma função, sem pontos fixos. Substitui a spline em x/y com corte na borda: o corte criava quinas, e o tempo de volta dependia do número de amostras.
 - **Persistência:** PostgreSQL (Docker Compose) via SQLAlchemy; dados iniciais via seed idempotente (`python -m app.seed`) — pista Silverstone (TUM) + 2 veículos de exemplo + traçado padrão na center line.
