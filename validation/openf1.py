@@ -1,0 +1,145 @@
+"""Baixa a volta da pole de cada pista pela OpenF1 (https://openf1.org) e guarda em cache.
+
+A OpenF1 é uma API pública e não oficial, com histórico a partir de 2023 e sem login. Os
+dados ficam em data/telemetry/, fora do Git.
+
+Uso: python -m validation.openf1
+"""
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import httpx
+import numpy as np
+
+SEASON = 2025
+ROOT = Path(__file__).resolve().parent.parent
+CACHE_DIR = ROOT / "data" / "telemetry"
+
+# CSV da pista → nome do circuito na OpenF1.
+CIRCUITS = {
+    "austin": "Austin",
+    "budapest": "Hungaroring",
+    "catalunya": "Catalunya",
+    "melbourne": "Melbourne",
+    "mexico_city": "Mexico City",
+    "montreal": "Montreal",
+    "monza": "Monza",
+    "sakhir": "Sakhir",
+    "sao_paulo": "Interlagos",
+    "shanghai": "Shanghai",
+    "silverstone": "Silverstone",
+    "spa": "Spa-Francorchamps",
+    "spielberg": "Spielberg",
+    "suzuka": "Suzuka",
+    "yas_marina": "Yas Marina Circuit",
+    "zandvoort": "Zandvoort",
+}
+
+_BASE_URL = "https://api.openf1.org/v1"
+_SECONDS_BETWEEN_REQUESTS = 2.1  # o limite do serviço é de 30 pedidos por minuto
+_MARGIN = 3.0  # segundos de telemetria antes e depois da volta
+
+
+@dataclass
+class PoleLap:
+    """Volta da pole. Os tempos são em segundos desde a linha de chegada."""
+
+    lap_time: float
+    rain: bool
+    car_time: np.ndarray
+    speed: np.ndarray  # m/s
+    throttle: np.ndarray  # %
+    brake: np.ndarray  # 0 ou 100
+    drs_open: np.ndarray
+    position_time: np.ndarray
+    position: np.ndarray  # x, y, z em metros
+
+
+def _cache_file(track_name: str) -> Path:
+    return CACHE_DIR / f"{track_name}_{SEASON}.json"
+
+
+def _get(client: httpx.Client, path: str) -> list:
+    for _ in range(4):
+        response = client.get(path)
+        time.sleep(_SECONDS_BETWEEN_REQUESTS)
+        if response.status_code != 429:
+            break
+        time.sleep(20.0)
+    response.raise_for_status()
+    return response.json()
+
+
+def _download(client: httpx.Client, session_key: int) -> dict:
+    result = _get(client, f"/session_result?session_key={session_key}&position=1")[0]
+    pole_time = [t for t in result["duration"] if t][-1]
+    driver = result["driver_number"]
+    laps = _get(client, f"/laps?session_key={session_key}&driver_number={driver}")
+    timed = [lap for lap in laps if lap["lap_duration"] and lap["date_start"]]
+    # O tempo oficial identifica a volta e descarta as que foram anuladas.
+    lap = min(timed, key=lambda candidate: abs(candidate["lap_duration"] - pole_time))
+    if abs(lap["lap_duration"] - pole_time) > 0.001:
+        raise ValueError(f"volta da pole ({pole_time} s) não encontrada na sessão {session_key}")
+
+    start = datetime.fromisoformat(lap["date_start"])
+    window = "session_key={}&driver_number={}&date>={}&date<={}".format(
+        session_key,
+        driver,
+        (start - timedelta(seconds=_MARGIN)).isoformat(),
+        (start + timedelta(seconds=pole_time + _MARGIN)).isoformat(),
+    ).replace("+", "%2B")
+    return dict(
+        lap=dict(date_start=lap["date_start"], lap_duration=pole_time),
+        rain_minutes=sum(1 for w in _get(client, f"/weather?session_key={session_key}") if w["rainfall"]),
+        car=_get(client, f"/car_data?{window}"),
+        location=_get(client, f"/location?{window}"),
+    )
+
+
+def download_missing() -> None:
+    missing = {circuit: name for name, circuit in CIRCUITS.items() if not _cache_file(name).exists()}
+    if not missing:
+        return
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    with httpx.Client(base_url=_BASE_URL, timeout=30.0) as client:
+        for session in _get(client, f"/sessions?year={SEASON}&session_name=Qualifying"):
+            name = missing.get(session["circuit_short_name"])
+            if name is None:
+                continue
+            data = _download(client, session["session_key"])
+            _cache_file(name).write_text(json.dumps(data), encoding="utf-8")
+            print(f"{name}: {data['lap']['lap_duration']:.3f} s")
+
+
+def load_pole_lap(track_name: str) -> PoleLap:
+    data = json.loads(_cache_file(track_name).read_text(encoding="utf-8"))
+    start = datetime.fromisoformat(data["lap"]["date_start"])
+
+    def by_time(rows: list) -> tuple[np.ndarray, list]:
+        unique = {(datetime.fromisoformat(row["date"]) - start).total_seconds(): row for row in rows}
+        times = sorted(unique)
+        return np.array(times), [unique[t] for t in times]
+
+    car_time, car = by_time(data["car"])
+    position_time, location = by_time(data["location"])
+    return PoleLap(
+        lap_time=data["lap"]["lap_duration"],
+        rain=data["rain_minutes"] > 0,
+        car_time=car_time,
+        speed=np.array([row["speed"] for row in car]) / 3.6,
+        throttle=np.array([row["throttle"] for row in car], dtype=float),
+        brake=np.array([row["brake"] for row in car], dtype=float),
+        drs_open=np.array([(row["drs"] or 0) >= 10 for row in car]),
+        position_time=position_time,
+        # A OpenF1 informa a posição em décimos de metro.
+        position=np.array([[row["x"], row["y"], row["z"]] for row in location]) / 10.0,
+    )
+
+
+if __name__ == "__main__":
+    download_missing()
