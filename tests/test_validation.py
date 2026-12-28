@@ -14,6 +14,7 @@ from app.track_data import OFFICIAL_SECTORS
 from validation.alignment import real_speed_on_track, slowest_points
 from validation.calibrate import START, cornering_grip, fit_cornering_grip, fit_straight_line
 from validation.comparison import MAX_BEYOND_EDGE, longitudinal_samples, sector_times
+from validation import grip
 from validation.poles import CAR, SAMPLES, pole_trace
 from validation.sectors import clock_lag, official_starts
 
@@ -224,3 +225,42 @@ def test_pole_trace_keeps_the_real_pace(suzuka, simulated):
     assert np.all(away <= np.maximum(right, left) - 0.5 * CAR.width + CAR.kerb_use + 0.1)
     true_x, true_y = np.interp(trace["station"], line.station, line.x), np.interp(trace["station"], line.station, line.y)
     assert np.median(np.hypot(trace["x"] - true_x, trace["y"] - true_y)) < 1.0
+
+
+def test_season_errors_ignore_how_fast_the_cars_of_the_year_are():
+    real = np.array([[80.0, 25.0, 30.0, 25.0], [90.0, 30.0, 30.0, 30.0], [70.0, 20.0, 30.0, 20.0], [100.0, 40.0, 30.0, 30.0]])
+    assert np.allclose(grip.season_errors(1.03 * real, real), 0.0)
+    # Só a primeira pista destoa: o erro dela aparece inteiro.
+    model = real * np.array([[1.05], [1.02], [1.02], [1.02]])
+    assert grip.season_errors(model, real)[0, 0] == pytest.approx(np.log(1.05 / 1.02))
+
+
+def test_fits_the_grip_that_repeats_a_lap(monkeypatch):
+    times = lambda name, car, factor: SimpleNamespace(lap_time=90.0 * factor**-0.4)
+    monkeypatch.setattr(grip, "model_lap", times)
+    assert grip.fit_grip("suzuka", 90.0 * 1.07**-0.4) == pytest.approx(1.07, abs=0.002)
+    assert grip.fit_grip("suzuka", 90.0) == pytest.approx(1.0, abs=0.002)
+
+
+@pytest.mark.parametrize("compound, rain, dry", [("SOFT", 0, True), ("MEDIUM", 0, True), ("SOFT", 5, False), ("INTERMEDIATE", 0, False)])
+def test_only_dry_poles_are_compared(compound, rain, dry):
+    assert openf1.PoleTime(lap_time=80.0, sectors=[25.0, 30.0, 25.0], compound=compound, rain_minutes=rain).dry is dry
+
+
+def test_finds_the_pole_of_another_season(tmp_path, monkeypatch):
+    monkeypatch.setattr(openf1, "CACHE_DIR", tmp_path)
+    lap = dict(driver_number=4, lap_duration=80.0, lap_number=7, date_start="2024-05-01T14:00:00+00:00",
+               duration_sector_1=25.0, duration_sector_2=30.0, duration_sector_3=25.0)
+    answers = {
+        "/sessions": [dict(circuit_short_name="Suzuka", session_key=1), dict(circuit_short_name="Monaco", session_key=2)],
+        "/session_result": [dict(driver_number=4, duration=[81.0, 80.5, 80.0])],
+        "/laps": [dict(lap, lap_duration=80.5, lap_number=3), lap, dict(lap, lap_duration=None)],
+        "/stints": [dict(lap_start=1, lap_end=4, compound="MEDIUM"), dict(lap_start=5, lap_end=9, compound="SOFT")],
+        # Chuva uma hora antes e depois da volta não contam; dez minutos antes, sim.
+        "/weather": [dict(date=f"2024-05-01T{at}:00+00:00", rainfall=1) for at in ("13:00", "13:50", "14:20")],
+    }
+    monkeypatch.setattr(openf1, "_get", lambda client, path: answers[path.split("?")[0]])
+    expected = openf1.PoleTime(lap_time=80.0, sectors=[25.0, 30.0, 25.0], compound="SOFT", rain_minutes=1)
+    assert openf1.pole_times(2024, ["suzuka"]) == {"suzuka": expected}
+    monkeypatch.setattr(openf1, "_get", None)  # na segunda vez, vem do cache
+    assert openf1.pole_times(2024, ["suzuka"]) == {"suzuka": expected}

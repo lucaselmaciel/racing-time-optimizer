@@ -129,7 +129,7 @@ def test_laps_use_the_air_of_the_track(client, session_factory):
         best[track_id] = client.post("/api/optimize", json=dict(track_id=track_id, vehicle=VEHICLE)).json()["lap"]
         services.invalidate_track(track_id)
     assert details[2]["altitude"] > 2000.0 and 0.7 < details[2]["air_ratio"] < 0.8
-    assert (details[3]["altitude"], details[3]["air_ratio"]) == (0.0, 1.0)  # altitude desconhecida
+    assert (details[3]["altitude"], details[3]["air_ratio"], details[3]["grip"]) == (0.0, 1.0, None)  # pista desconhecida
     # Mesma pista no alto: menos arrasto, então a velocidade máxima sobe.
     assert max(laps[2]["v"]) > max(laps[3]["v"]) + 0.5
     assert max(best[2]["v"]) > max(best[3]["v"]) + 0.5
@@ -150,6 +150,25 @@ def test_track_detail_brings_the_real_pole_when_downloaded(client, tmp_path, mon
     lap = dict(season=2025, lap_time=40.0, length=2300.0, **{key: [0.0, 1.0] for key in ("x", "y", "s", "v", "station", "time")})
     (tmp_path / "norisring.json").write_text(json.dumps(lap), encoding="utf-8")
     assert client.get("/api/tracks/1").json()["pole_lap"] == lap
+
+
+def test_laps_use_the_grip_of_the_track(client, monkeypatch):
+    laps = {}
+    for grip in (None, 1.0, 1.1):
+        monkeypatch.setattr(track_data, "_GRIPS", {} if grip is None else {"Norisring": grip})
+        assert client.get("/api/tracks/1").json()["grip"] == grip
+        lap = client.post("/api/laptime", json=lap_payload()).json()["lap_time"]
+        best = client.post("/api/optimize", json=dict(track_id=1, vehicle=VEHICLE)).json()["lap"]["lap_time"]
+        laps[grip] = (lap, best)
+    assert laps[None] == laps[1.0]
+    assert laps[1.1][0] < 0.99 * laps[1.0][0] and laps[1.1][1] < 0.99 * laps[1.0][1]
+
+
+def test_measured_grips_belong_to_known_tracks():
+    grips = json.loads(track_data.TRACK_GRIP_FILE.read_text(encoding="utf-8"))
+    # As pistas com telemetria são as mesmas dos setores oficiais.
+    assert set(grips) == set(OFFICIAL_SECTORS)
+    assert all(0.85 < grip < 1.2 for grip in grips.values())
 
 
 def test_every_track_has_an_altitude():

@@ -4,6 +4,7 @@ from pathlib import Path
 
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 OFFICIAL_SECTORS_FILE = _DATA_DIR / "official_sectors.json"
+TRACK_GRIP_FILE = _DATA_DIR / "track_grip.json"
 POLE_LAPS_DIR = _DATA_DIR / "telemetry" / "poles"
 
 
@@ -24,6 +25,16 @@ _ALTITUDES: dict[str, float] = _load(_DATA_DIR / "track_altitudes.json")
 def track_altitude(name: str) -> float:
     """Altitude da pista (m); nível do mar quando não é conhecida."""
     return _ALTITUDES.get(name, 0.0)
+
+
+# Aderência de cada pista em relação à média, medida com a volta da pole. O arquivo é gerado por
+# `python -m validation.grip`.
+_GRIPS: dict[str, float] = _load(TRACK_GRIP_FILE)
+
+
+def track_grip(name: str) -> float | None:
+    """Quanto o asfalto da pista multiplica o grip dos carros; None quando não foi medido."""
+    return _GRIPS.get(name)
 
 
 def pole_lap(name: str) -> dict | None:

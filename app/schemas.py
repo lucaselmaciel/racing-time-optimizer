@@ -44,6 +44,7 @@ class TrackDetail(BaseModel):
     length: float
     altitude: float = Field(description="metros acima do nível do mar")
     air_ratio: float = Field(description="densidade do ar dividida pela do nível do mar")
+    grip: float | None = Field(description="quanto o asfalto multiplica o grip dos carros; nulo se não foi medido")
     # Center line reamostrada para render: listas paralelas.
     x: list[float]
     y: list[float]

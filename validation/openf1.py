@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -68,6 +68,20 @@ _LAP_FIELDS = (
 )
 
 
+@dataclass
+class PoleTime:
+    """O tempo de uma pole, sem a telemetria."""
+
+    lap_time: float
+    sectors: list[float]
+    compound: str
+    rain_minutes: int  # na meia hora antes da volta
+
+    @property
+    def dry(self) -> bool:
+        return self.compound in ("SOFT", "MEDIUM", "HARD") and self.rain_minutes == 0
+
+
 def _cache_file(track_name: str) -> Path:
     return CACHE_DIR / f"{track_name}_{SEASON}.json"
 
@@ -89,7 +103,7 @@ def _get(client: httpx.Client, path: str) -> list:
     return response.json()
 
 
-def _download(client: httpx.Client, session_key: int) -> dict:
+def _find_pole(client: httpx.Client, session_key: int) -> dict:
     result = _get(client, f"/session_result?session_key={session_key}&position=1")[0]
     pole_time = [t for t in result["duration"] if t][-1]
     driver = result["driver_number"]
@@ -99,13 +113,17 @@ def _download(client: httpx.Client, session_key: int) -> dict:
     lap = min(timed, key=lambda candidate: abs(candidate["lap_duration"] - pole_time))
     if abs(lap["lap_duration"] - pole_time) > 0.001:
         raise ValueError(f"volta da pole ({pole_time} s) não encontrada na sessão {session_key}")
+    return lap
 
+
+def _download(client: httpx.Client, session_key: int) -> dict:
+    lap = _find_pole(client, session_key)
     start = datetime.fromisoformat(lap["date_start"])
     window = "session_key={}&driver_number={}&date>={}&date<={}".format(
         session_key,
-        driver,
+        lap["driver_number"],
         (start - timedelta(seconds=_MARGIN)).isoformat(),
-        (start + timedelta(seconds=pole_time + _MARGIN)).isoformat(),
+        (start + timedelta(seconds=lap["lap_duration"] + _MARGIN)).isoformat(),
     ).replace("+", "%2B")
     return dict(
         lap={field: lap[field] for field in _LAP_FIELDS},
@@ -128,6 +146,40 @@ def download_missing() -> None:
             data = _download(client, session["session_key"])
             _cache_file(name).write_text(json.dumps(data), encoding="utf-8")
             print(f"{name}: {data['lap']['lap_duration']:.3f} s")
+
+
+def _download_time(client: httpx.Client, session_key: int) -> PoleTime:
+    lap = _find_pole(client, session_key)
+    start = datetime.fromisoformat(lap["date_start"])
+    stints = _get(client, f"/stints?session_key={session_key}&driver_number={lap['driver_number']}")
+    stint = next(s for s in stints if s["lap_start"] <= lap["lap_number"] <= s["lap_end"])
+    before = [
+        (start - datetime.fromisoformat(w["date"])).total_seconds() / 60.0
+        for w in _get(client, f"/weather?session_key={session_key}") if w["rainfall"]
+    ]
+    return PoleTime(
+        lap_time=lap["lap_duration"],
+        sectors=[lap[f"duration_sector_{k}"] for k in (1, 2, 3)],
+        compound=stint["compound"],
+        rain_minutes=sum(-1.5 <= minutes < 30.0 for minutes in before),
+    )
+
+
+def pole_times(season: int, track_names: list[str]) -> dict[str, PoleTime]:
+    """Tempo da pole de outra temporada em cada pista; baixa na primeira vez."""
+    file = CACHE_DIR / f"pole_times_{season}.json"
+    if not file.exists():
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        wanted = {CIRCUITS[name]: name for name in track_names}
+        found = {}
+        with httpx.Client(base_url=_BASE_URL, timeout=30.0) as client:
+            for session in _get(client, f"/sessions?year={season}&session_name=Qualifying"):
+                name = wanted.get(session["circuit_short_name"])
+                if name is not None:
+                    found[name] = asdict(_download_time(client, session["session_key"]))
+                    print(f"{season} {name}: {found[name]['lap_time']:.3f} s")
+        file.write_text(json.dumps(found), encoding="utf-8")
+    return {name: PoleTime(**values) for name, values in json.loads(file.read_text(encoding="utf-8")).items()}
 
 
 def load_pole_lap(track_name: str) -> PoleLap:

@@ -1,15 +1,12 @@
 """Ponte entre o banco e o engine, com cache das Tracks construídas."""
 from __future__ import annotations
 
-from dataclasses import replace
-
 import numpy as np
 
 from engine import LapResult, Raceline, Track, Vehicle, build_track, car_bounds, raceline_from_alphas, solve
 from engine.geometry import clamp_alphas
-from engine.vehicle import air_density
 from app import models, schemas
-from app.track_data import track_altitude
+from app.track_data import track_altitude, track_grip
 
 _track_cache: dict[int, Track] = {}
 
@@ -50,9 +47,9 @@ def vehicle_from_row(row: models.Vehicle) -> Vehicle:
     )
 
 
-def on_track_air(vehicle: Vehicle, row: models.Track) -> Vehicle:
-    """O veículo no ar da pista: quanto mais alta, menos arrasto e menos downforce."""
-    return replace(vehicle, air_density=air_density(track_altitude(row.name)))
+def on_track(vehicle: Vehicle, row: models.Track) -> Vehicle:
+    """O veículo no ar e no asfalto da pista."""
+    return vehicle.on_track(track_altitude(row.name), track_grip(row.name) or 1.0)
 
 
 def compute_lap(track: Track, vehicle: Vehicle, control_points: list, n_samples: int = 600):

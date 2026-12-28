@@ -1,7 +1,7 @@
 """Volta real e volta do modelo na mesma pista, prontas para comparar."""
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
@@ -68,10 +68,11 @@ def real_lap(name: str) -> RealLap:
     return RealLap(name, track, lap, on_track, slowest_points(on_track.speed))
 
 
-def model_lap(name: str, vehicle: Vehicle) -> ModelLap:
-    """Volta do veículo no traçado otimizado para ele, com o ar da pista."""
+def model_lap(name: str, vehicle: Vehicle, grip: float = 1.0) -> ModelLap:
+    """Volta do veículo no traçado otimizado para ele, com o ar da pista. A aderência fica de fora,
+    a não ser que se peça: a calibração do carro não pode depender dela."""
     real = real_lap(name)
-    vehicle = replace(vehicle, air_density=real.air_density)
+    vehicle = vehicle.on_track(track_altitude(real.title), grip)
     line = raceline_from_alphas(
         real.track, *optimize_lap_time(real.track, vehicle), n_samples=2400, bounds=car_bounds(real.track, vehicle)
     )

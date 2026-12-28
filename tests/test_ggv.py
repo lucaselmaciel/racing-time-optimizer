@@ -71,3 +71,17 @@ def test_thin_air_is_faster_on_straights_and_slower_in_corners(circle_track):
     assert float(high.a_lat_at(0.0)) == float(low.a_lat_at(0.0))
     line = raceline_from_alphas(circle_track, np.linspace(0.0, circle_track.length, 24, endpoint=False), np.zeros(24))
     assert solve(high, line).lap_time > solve(low, line).lap_time
+
+
+def test_track_grip_changes_everything_the_tyre_does():
+    car = make_vehicle(cl_a=3.5, a_brake_cap=30.0)
+    same = car.on_track(0.0, 1.0)
+    assert same == car
+    grippy = car.on_track(0.0, 1.1)
+    assert np.isclose(grippy.a_lat_at(60.0), 1.1 * car.a_lat_at(60.0))
+    for speed in (20.0, 80.0):
+        drag = car.drag_decel(speed)  # não depende do asfalto
+        assert np.isclose(grippy.drag_decel(speed), drag)
+        assert np.isclose(grippy.brake_available(speed, 0.0) - drag, 1.1 * (car.brake_available(speed, 0.0) - drag))
+    assert (grippy.power, grippy.top_speed) == (car.power, car.top_speed)
+    assert make_vehicle().on_track(0.0, 1.1).a_brake_cap is None

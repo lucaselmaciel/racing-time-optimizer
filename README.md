@@ -51,6 +51,7 @@ Configuração via `.env` (copie de `.env.example`):
 - Os **setores**, acima do gráfico de velocidade, dividem a volta em três partes e mostram o tempo de cada uma e, com uma referência em **Comparar com**, a diferença em cada um: azul onde a volta atual ganha, laranja onde perde. A soma deles é o tempo de volta. Clique num setor para levar o carro até o começo dele; o fantasma vai junto. As divisas aparecem no mapa (S1, S2 e S3) e nos gráficos. Em 11 pistas são as **divisas oficiais da F1**, com erro de uns 10 m, e a faixa mostra também o tempo da pole de 2025 em cada setor. Nas outras 14 elas são estimadas: ficam em retas, para não dividir uma curva entre dois setores.
 - A **visão do carro**, ao lado do mapa, mostra o veículo selecionado percorrendo o traçado no tempo real da volta, com câmera atrás ou a bordo. No asfalto, a linha é verde onde ele acelera, amarela onde mantém a velocidade e vermelha onde freia. A seta amarela no mapa e o traço amarelo no gráfico mostram onde ele está; clique num gráfico para levá-lo até aquele ponto. Com uma referência em **Comparar com**, aparece um **carro fantasma**, translúcido, na linha tracejada. Os dois largam juntos a cada volta, e clicar num gráfico põe os dois juntos naquele ponto: o painel mostra quem ganhou tempo dali em diante. Quando o seu carro é o mais rápido, o fantasma fica para trás; a câmera "atrás do fantasma" mostra os dois. O formato do carro sai do nome do veículo e, se o nome não disser nada, dos parâmetros.
 - O cálculo usa o **ar da altitude de cada pista**. Na Cidade do México, a 2.234 m, ele é 24% menos denso que no nível do mar: o carro anda mais nas retas e tem menos downforce nas curvas. A altitude e a densidade aparecem na lateral.
+- Em 11 pistas, o cálculo usa também a **aderência** medida com a pole de 2025: em Spielberg o asfalto oferece uns 10% mais grip que a média, e em Sakhir uns 6% menos. Ela vale para todos os veículos, em curva, freada e tração, e aparece na lateral; nas outras 14 pistas, "não medida". Com ela, o tempo do Fórmula 1 2025 bate com a pole de 2025 por construção.
 - O traçado é colorido pela velocidade (escuro = lento, claro = rápido); o gráfico inferior mostra o perfil de velocidade e o limite de grip. O eixo horizontal é a posição na linha central, igual para qualquer traçado.
 - Entre os pontos de controle, a linha é a de **menor curvatura que cabe na pista**: ela passa pelos pontos e respeita as bordas. O carro fica inteiro na pista: o centro dele passa a pelo menos meia **largura** da borda. O **uso da zebra** deixa o carro passar da borda, até 1,5 m, só onde há zebra: por dentro das curvas e na saída delas. Os mapas não trazem as zebras, então a posição é estimada pela curvatura; ao aproximar o mapa, elas aparecem em vermelho. Ao trocar para um carro mais largo, os pontos perto da borda são puxados para dentro; os originais ficam guardados. Por isso poucos pontos já dão um traçado bom; cada ponto extra serve para desviar dele.
 
@@ -79,9 +80,10 @@ O GitHub roda tudo isso a cada PR e a cada merge na `main`, no Python 3.12 e no 
 
 ## Validação com telemetria
 
-O modelo foi comparado com as voltas da pole de F1 de 2025 em 11 pistas. A "Fórmula 1 2025",
-calibrada com elas, erra 1,7% no tempo de volta, em média, e 1,9% em pistas fora do ajuste. Os outros veículos têm
-parâmetros aproximados. Conclusões e método em [docs/telemetria](docs/telemetria/README.md).
+O modelo foi comparado com as voltas da pole de F1 de 2025 em 11 pistas. A "Fórmula 1 2025", calibrada com elas, erra
+1,7% no tempo de volta, em média, e 1,9% em pistas fora do ajuste. Com a aderência medida em cada pista, o erro nas
+poles de 2024, descontado o nível dos carros daquele ano, cai de 1,9% para 0,6%. Os outros veículos têm parâmetros
+aproximados. Conclusões e método em [docs/telemetria](docs/telemetria/README.md).
 
 ## Pistas e veículos
 
