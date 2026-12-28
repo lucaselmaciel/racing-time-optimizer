@@ -6,7 +6,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from engine import Track, Vehicle, build_track, load_track_csv, optimize_lap_time, raceline_from_alphas, solve
+from engine import Track, Vehicle, build_track, car_bounds, load_track_csv, optimize_lap_time, raceline_from_alphas, solve
 from engine.vehicle import G
 from validation.alignment import RealSpeed, real_speed_on_track, slowest_points, smooth
 from validation.openf1 import CIRCUITS, ROOT, PoleLap, load_pole_lap
@@ -55,7 +55,7 @@ def model_lap(name: str, vehicle: Vehicle) -> ModelLap:
     """Volta do veículo no traçado otimizado para ele."""
     real = real_lap(name)
     line = raceline_from_alphas(
-        real.track, *optimize_lap_time(real.track, vehicle), n_samples=2400, margin=vehicle.edge_margin
+        real.track, *optimize_lap_time(real.track, vehicle), n_samples=2400, bounds=car_bounds(real.track, vehicle)
     )
     result = solve(vehicle, line)
     speed = np.interp(real.on_track.station, line.station, result.v, period=real.track.length)

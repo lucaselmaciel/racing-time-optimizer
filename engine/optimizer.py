@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from engine.geometry import LineShape, lateral_bounds, line_shape, minimize_bending
+from engine.geometry import Bounds, LineShape, car_bounds, lateral_bounds, line_shape, minimize_bending
 from engine.lap_model import driven_curvature, linearize_lap
 from engine.lap_qp import LapQP, normal_diagonals, solve_lap_qp
 from engine.solver import SpeedProfile, speed_profile
@@ -19,9 +19,9 @@ _MAX_STEP = 4.0  # maior passo lateral por iteração (m)
 _MIN_ROOM = 1e-7
 
 
-def _min_curvature_offset(track: Track, margin: float) -> np.ndarray:
+def _min_curvature_offset(track: Track, bounds: Bounds) -> np.ndarray:
     n = track.n_points
-    return minimize_bending(track, np.zeros(n), np.zeros(n, dtype=bool), margin, rel_tol=1e-6)
+    return minimize_bending(track, np.zeros(n), np.zeros(n, dtype=bool), bounds, rel_tol=1e-6)
 
 
 def optimize_min_curvature(
@@ -31,7 +31,7 @@ def optimize_min_curvature(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Linha de menor curvatura da pista inteira, amostrada em `n_ctrl` pontos de controle."""
     n = track.n_points
-    offset = _min_curvature_offset(track, margin)
+    offset = _min_curvature_offset(track, lateral_bounds(track, margin))
     nodes = np.linspace(0, n, min(n_ctrl, n), endpoint=False).astype(int)
     return track.s[nodes], offset[nodes]
 
@@ -46,20 +46,20 @@ def optimize_lap_time(
     Primeiro acha a melhor linha com todas as amostras livres; depois escolhe os pontos
     de controle e refaz a busca só entre as linhas que eles conseguem desenhar.
     """
-    margin = vehicle.edge_margin
-    offset = _minimize_lap_time(track, vehicle, _min_curvature_offset(track, margin))
-    nodes = _pick_control_nodes(track, offset, n_ctrl, margin)
-    offset = _minimize_lap_time(track, vehicle, offset, nodes)
+    bounds = car_bounds(track, vehicle)
+    offset = _minimize_lap_time(track, vehicle, _min_curvature_offset(track, bounds), bounds)
+    nodes = _pick_control_nodes(track, offset, n_ctrl, bounds)
+    offset = _minimize_lap_time(track, vehicle, offset, bounds, nodes)
     return track.s[nodes], offset[nodes]
 
 
-def _through_nodes(track: Track, offset: np.ndarray, nodes: np.ndarray, margin: float) -> np.ndarray:
+def _through_nodes(track: Track, offset: np.ndarray, nodes: np.ndarray, bounds: Bounds) -> np.ndarray:
     """A linha que a UI desenha a partir destes pontos de controle (ver `fill_alphas`)."""
     n = track.n_points
     pinned = np.zeros(n, dtype=bool)
     pinned[nodes] = True
     start = np.interp(np.arange(n), nodes, offset[nodes], period=n)
-    return minimize_bending(track, start, pinned, margin)
+    return minimize_bending(track, start, pinned, bounds)
 
 
 def _control_hessian(shape: LineShape, free: np.ndarray) -> list[np.ndarray]:
@@ -97,6 +97,7 @@ def _minimize_lap_time(
     track: Track,
     vehicle: Vehicle,
     offset: np.ndarray,
+    bounds: Bounds,
     nodes: np.ndarray | None = None,
     max_iter: int = 25,
     rel_tol: float = 1e-5,
@@ -108,10 +109,9 @@ def _minimize_lap_time(
     curva, e abrir esse ponto só passa o gargalo para o vizinho. Um passo só vale se
     baixar o tempo simulado. Com `nodes`, a linha é sempre a que esses pontos desenham.
     """
-    margin = vehicle.edge_margin
-    lower, upper = lateral_bounds(track.w_right, track.w_left, margin)
+    lower, upper = bounds
     if nodes is not None:
-        offset = _through_nodes(track, offset, nodes, margin)
+        offset = _through_nodes(track, offset, nodes, bounds)
     shape = line_shape(track, offset)
     profile = speed_profile(vehicle, driven_curvature(shape), shape.ds)
     roughness = _Roughness(vehicle, profile.v, shape.ds)
@@ -122,7 +122,7 @@ def _minimize_lap_time(
 
     for _ in range(max_iter):
         if qp is None:
-            qp = _local_qp(track, vehicle, offset, shape, profile, roughness, friction_force, nodes)
+            qp = _local_qp(track, vehicle, offset, shape, profile, roughness, friction_force, bounds, nodes)
         # A folga mínima deixa o QP com interior mesmo onde a linha está na borda.
         qp.lower[:, 0] = np.minimum(np.maximum(lower - offset, -reach), -_MIN_ROOM)
         qp.upper[:, 0] = np.maximum(np.minimum(upper - offset, reach), _MIN_ROOM)
@@ -131,7 +131,7 @@ def _minimize_lap_time(
 
         new_offset = np.clip(offset + x[:, 0], lower, upper)
         if nodes is not None:
-            new_offset = _through_nodes(track, new_offset, nodes, margin)
+            new_offset = _through_nodes(track, new_offset, nodes, bounds)
         new_shape = line_shape(track, new_offset)
         new_profile = speed_profile(vehicle, driven_curvature(new_shape), new_shape.ds)
         new_cost = new_profile.lap_time + roughness.cost(new_shape)
@@ -163,6 +163,7 @@ def _local_qp(
     profile: SpeedProfile,
     roughness: _Roughness,
     friction_force: np.ndarray | None,
+    bounds: Bounds,
     nodes: np.ndarray | None,
 ) -> LapQP:
     """QP em volta da linha atual. Os limites do offset ficam para quem chama."""
@@ -174,8 +175,7 @@ def _local_qp(
     offset_hessian[0] = offset_hessian[0] + 1e-6 * profile.lap_time / track.n_points
     if nodes is not None:
         # Onde a linha encosta na borda, quem manda é a borda, e não a menor curvatura.
-        lowest, highest = lateral_bounds(track.w_right, track.w_left, vehicle.edge_margin)
-        free = (offset > lowest + 1e-4) & (offset < highest - 1e-4)
+        free = (offset > bounds[0] + 1e-4) & (offset < bounds[1] - 1e-4)
         free[nodes] = False
         control = _control_hessian(shape, free)
         for d, diagonal in enumerate(offset_hessian):
@@ -197,7 +197,7 @@ def _pick_control_nodes(
     track: Track,
     offset: np.ndarray,
     n_ctrl: int,
-    margin: float,
+    bounds: Bounds,
     tol: float = 0.03,
 ) -> np.ndarray:
     """Amostras que viram pontos de controle, concentradas onde a linha mais precisa delas.
@@ -210,7 +210,7 @@ def _pick_control_nodes(
     n_ctrl = min(n_ctrl, n)
     nodes = np.linspace(0, n, min(24, max(3, n_ctrl // 4)), endpoint=False).astype(int)
     while True:
-        error = np.abs(_through_nodes(track, offset, nodes, margin) - offset)
+        error = np.abs(_through_nodes(track, offset, nodes, bounds) - offset)
 
         worst = []
         for first, last in zip(nodes, np.append(nodes[1:], nodes[0] + n)):

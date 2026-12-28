@@ -26,3 +26,37 @@ def test_load_silverstone():
     assert len(x) > 100
     track = build_track(x, y, w_right, w_left)
     assert 5500 < track.length < 6300
+
+
+def stadium_track(radius, half_width=5.0, straight=300.0):
+    """Duas retas ligadas por meias-voltas para a esquerda."""
+    turn = np.linspace(-0.5 * np.pi, 0.5 * np.pi, 60)
+    along = np.linspace(0.0, straight, 60, endpoint=False)
+    x = np.concatenate([along, straight + radius * np.cos(turn), straight - along, -radius * np.cos(turn)])
+    y = np.concatenate([np.zeros(60), radius + radius * np.sin(turn), np.full(60, 2.0 * radius), radius - radius * np.sin(turn)])
+    keep = np.hypot(np.diff(x, append=x[0]), np.diff(y, append=y[0])) > 1e-6
+    width = np.full(keep.sum(), half_width)
+    return build_track(x[keep], y[keep], width, width)
+
+
+def test_kerbs_are_inside_the_corner_and_at_its_exit():
+    track = stadium_track(radius=60.0)
+    turn_length = 60.0 * np.pi
+    at = lambda s, kerb: float(np.interp(s, track.s, kerb))
+    middle_of_turn, exit_of_turn = 300.0 + 0.5 * turn_length, 300.0 + turn_length + 25.0
+    assert at(middle_of_turn, track.kerb_left) == 1.0
+    assert at(exit_of_turn, track.kerb_right) == 1.0
+    assert at(exit_of_turn, track.kerb_left) == 0.0
+    assert at(200.0, track.kerb_left) == at(200.0, track.kerb_right) == 0.0
+    for kerb in (track.kerb_left, track.kerb_right):
+        assert kerb.min() == 0.0 and kerb.max() == 1.0
+        assert np.abs(np.diff(kerb)).max() < 0.5  # rampa nas pontas, sem degrau
+
+
+def test_no_kerb_where_the_edge_is_too_tight_for_one():
+    # Borda de dentro com 2 m de raio: uma zebra não caberia.
+    track = stadium_track(radius=7.0)
+    in_turn = track.kappa > 0.13
+    assert in_turn.sum() > 10
+    assert track.kerb_left[in_turn].max() == 0.0
+    assert track.kerb_right.max() == 1.0

@@ -25,6 +25,7 @@ const SPEED_RAMP = ["#104281", "#184f95", "#1c5cab", "#256abf", "#2a78d6",
 const COLOR_V = "#3987e5";
 const COLOR_GRIP = "#d95926";
 const COLOR_REFERENCE = "#c98500";
+const COLOR_KERB = "#8c3a34";
 const COLOR_SURFACE = "#1a1a19";
 const COLOR_GRID = "#2c2c2a";
 const COLOR_BASELINE = "#383835";
@@ -126,10 +127,11 @@ function trackIndexAtS(s) {
   return ((Math.round(s / step) % n) + n) % n;
 }
 
-// O carro fica inteiro na pista: o centro dele não chega a menos de meia largura da borda.
+// O carro fica inteiro na pista, mais o que ele usa de zebra: a mesma conta de `car_bounds`.
 function clampToTrack(i, alpha) {
-  const t = state.track, margin = state.vehicle ? state.vehicle.width / 2 : 0;
-  return Math.max(-Math.max(t.w_left[i] - margin, 0.1), Math.min(Math.max(t.w_right[i] - margin, 0.1), alpha));
+  const t = state.track, { width, kerb_use: kerbUse } = state.vehicle || { width: 0, kerb_use: 0 };
+  const beyond = Math.min(kerbUse, width), room = (edge, kerb) => Math.max(edge + beyond * kerb - width / 2, 0.1);
+  return Math.max(-room(t.w_left[i], t.kerb_left[i]), Math.min(room(t.w_right[i], t.kerb_right[i]), alpha));
 }
 
 // O ponto guarda a posição escolhida, mas aparece onde o carro atual consegue passar.
@@ -188,6 +190,26 @@ function drawTrack() {
   ctx.strokeStyle = COLOR_BASELINE;
   ctx.lineWidth = 1;
   ctx.stroke();
+
+  // Zebras, em escala: aparecem ao aproximar o mapa.
+  ctx.beginPath();
+  for (const [side, edge, kerb] of [[1, t.w_right, t.kerb_right], [-1, t.w_left, t.kerb_left]]) {
+    const at = (j, width) => {
+      const offset = side * (edge[j] + width * kerb[j]);
+      return toScreen(t.x[j] + offset * t.normal_x[j], t.y[j] + offset * t.normal_y[j]);
+    };
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      if (kerb[i] + kerb[j] === 0) continue;
+      ctx.moveTo(...at(i, 0));
+      ctx.lineTo(...at(j, 0));
+      ctx.lineTo(...at(j, KERB_WIDTH));
+      ctx.lineTo(...at(i, KERB_WIDTH));
+      ctx.closePath();
+    }
+  }
+  ctx.fillStyle = COLOR_KERB;
+  ctx.fill();
 
   // Center line tracejada.
   ctx.beginPath();
@@ -556,6 +578,7 @@ function vehicleToForm() {
   set("crr", v.crr);
   set("v_max_kmh", Math.round(v.v_max * 3.6));
   set("width", v.width);
+  set("kerb_use", v.kerb_use);
 }
 
 function formToVehicle() {
@@ -574,6 +597,7 @@ function formToVehicle() {
     crr: get("crr"),
     v_max: get("v_max_kmh") / 3.6,
     width: get("width"),
+    kerb_use: get("kerb_use"),
   };
 }
 

@@ -11,8 +11,8 @@ const vm = require("node:vm");
 const ui = join(__dirname, "..", "..", "ui");
 const source = ["compare.js", "lap-motion.js", "gl.js", "car-models.js", "scenery.js"]
   .map((name) => readFileSync(join(ui, name), "utf8").replace('"use strict";', "")).join("\n");
-const { buildMotion, buildLine, poseAt, timeAtStation, gapTo, compareLaps, carShapeFor, CAR_SHAPES, buildScenery, trackSections, clearanceFinder } = vm.runInThisContext(
-  `(() => { ${source}\nreturn { buildMotion, buildLine, poseAt, timeAtStation, gapTo, compareLaps, carShapeFor, CAR_SHAPES, buildScenery, trackSections, clearanceFinder }; })()`);
+const { buildMotion, buildLine, poseAt, timeAtStation, gapTo, compareLaps, carShapeFor, CAR_SHAPES, buildScenery, trackSections, clearanceFinder, KERB, KERB_WIDTH } = vm.runInThisContext(
+  `(() => { ${source}\nreturn { buildMotion, buildLine, poseAt, timeAtStation, gapTo, compareLaps, carShapeFor, CAR_SHAPES, buildScenery, trackSections, clearanceFinder, KERB, KERB_WIDTH }; })()`);
 
 const RADIUS = 100, SAMPLES = 400, LENGTH = 2 * Math.PI * RADIUS;
 
@@ -82,6 +82,23 @@ test("the gap to the ghost matches the comparison chart", () => {
   for (const i of [150, 300, 390]) closeTo(gapAt(i, offset), delta[i] - delta[meet], 1e-3, "since the meeting point");
 });
 
+test("kerbs are drawn where the engine says", () => {
+  const { x, y } = circleLap(() => 40), n = x.length, half = Array(n).fill(0).map((_, i) => (i < n / 2 ? 1 : 0));
+  const track = { length: LENGTH, x, y, w_right: Array(n).fill(5), w_left: Array(n).fill(5), kerb_right: half, kerb_left: Array(n).fill(0) };
+  const red = KERB[0].join(), sides = { drawn: 0, elsewhere: 0 };
+  const { data } = buildScenery(track).ground;
+  for (let i = 0; i < data.length; i += 10) {
+    if (data.slice(i + 6, i + 9).join() !== red) continue;
+    const radius = Math.hypot(data[i], data[i + 1]), angle = (Math.atan2(data[i + 1], data[i]) + 2 * Math.PI) % (2 * Math.PI);
+    // Volta para a esquerda: a direita é o lado de fora do círculo.
+    const outside = radius > RADIUS + 4.99 && radius < RADIUS + 5 + KERB_WIDTH + 0.01;
+    const firstHalf = angle < Math.PI + 0.05 || angle > 2 * Math.PI - 0.05;
+    outside && firstHalf ? sides.drawn++ : sides.elsewhere++;
+  }
+  assert.ok(sides.drawn > 100);
+  assert.equal(sides.elsewhere, 0);
+});
+
 test("the reference line is dashed", () => {
   const motion = buildMotion(circleLap(() => 40), LENGTH);
   const solid = buildLine(motion, LENGTH).data.length, dashed = buildLine(motion, LENGTH, { dashed: true }).data.length;
@@ -129,7 +146,7 @@ test("trees and rails stay off the track, even where two stretches run close", (
     const a = (s - 2 * straight - Math.PI * turn) / turn;
     return [-turn * Math.sin(a), turn + turn * Math.cos(a)];
   });
-  const track = { length, x: points.map((p) => p[0]), y: points.map((p) => p[1]), w_right: Array(n).fill(5), w_left: Array(n).fill(5) };
+  const track = { length, x: points.map((p) => p[0]), y: points.map((p) => p[1]), w_right: Array(n).fill(5), w_left: Array(n).fill(5), kerb_right: Array(n).fill(1), kerb_left: Array(n).fill(0) };
   const clearance = clearanceFinder(trackSections(track));
   const { objects } = buildScenery(track);
   let checked = 0;

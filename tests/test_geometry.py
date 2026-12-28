@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from engine import Vehicle, build_track, load_track_csv, optimize_min_curvature, raceline_from_alphas, solve
-from engine.geometry import clamp_alphas
+from engine.geometry import clamp_alphas, lateral_bounds
 
 TRACK_FILES = sorted(Path("data/tracks").glob("*.csv"))
 
@@ -49,7 +49,7 @@ def test_alpha_changes_radius(circle_track):
 def test_clamp_alphas(circle_track):
     s_ctrl = np.array([0.0, 100.0, 200.0])
     alphas = np.array([-10.0, 0.0, 10.0])
-    clamped = clamp_alphas(circle_track, s_ctrl, alphas, margin=0.5)
+    clamped = clamp_alphas(circle_track, s_ctrl, alphas, lateral_bounds(circle_track, margin=0.5))
     assert np.all(clamped >= -4.5 - 1e-9)
     assert np.all(clamped <= 4.5 + 1e-9)
 

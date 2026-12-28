@@ -7,10 +7,13 @@ from scipy.interpolate import CubicSpline
 
 from engine.qp import solve_cyclic_box_qp
 from engine.track import Track
+from engine.vehicle import Vehicle
 
 # Distância mínima do centro do carro até a borda (m), quando não há um veículo definido.
-# Com veículo, use `Vehicle.edge_margin`.
 EDGE_MARGIN = 0.5
+
+# Menor e maior offset permitidos em cada amostra da pista.
+Bounds = tuple[np.ndarray, np.ndarray]
 
 
 @dataclass
@@ -29,13 +32,23 @@ class Raceline:
         return len(self.x)
 
 
-def lateral_bounds(w_right: np.ndarray, w_left: np.ndarray, margin: float) -> tuple[np.ndarray, np.ndarray]:
-    return -np.maximum(w_left - margin, 0.1), np.maximum(w_right - margin, 0.1)
+def lateral_bounds(track: Track, margin: float = EDGE_MARGIN, kerb_use: float = 0.0) -> Bounds:
+    """Offsets que deixam `margin` até a borda, ou até `kerb_use` metros além dela onde há zebra."""
+    return (
+        -np.maximum(track.w_left + kerb_use * track.kerb_left - margin, 0.1),
+        np.maximum(track.w_right + kerb_use * track.kerb_right - margin, 0.1),
+    )
 
 
-def clamp_alphas(track: Track, s_ctrl: np.ndarray, alphas: np.ndarray, margin: float = EDGE_MARGIN) -> np.ndarray:
-    w_right, w_left = track.widths_at(s_ctrl)
-    return np.clip(alphas, *lateral_bounds(w_right, w_left, margin))
+def car_bounds(track: Track, vehicle: Vehicle) -> Bounds:
+    """Onde o centro do carro pode passar: inteiro na pista, mais o que ele usa de zebra."""
+    # Um lado do carro fica sempre dentro da pista.
+    return lateral_bounds(track, vehicle.edge_margin, min(vehicle.kerb_use, vehicle.width))
+
+
+def clamp_alphas(track: Track, s_ctrl: np.ndarray, alphas: np.ndarray, bounds: Bounds) -> np.ndarray:
+    lower, upper = (np.interp(s_ctrl, track.s, bound, period=track.length) for bound in bounds)
+    return np.clip(alphas, lower, upper)
 
 
 @dataclass
@@ -103,7 +116,7 @@ def minimize_bending(
     track: Track,
     start: np.ndarray,
     pinned: np.ndarray,
-    margin: float = EDGE_MARGIN,
+    bounds: Bounds,
     max_iter: int = 30,
     rel_tol: float = 1e-4,
 ) -> np.ndarray:
@@ -111,7 +124,7 @@ def minimize_bending(
 
     Gauss-Newton: cada passo é um QP que já respeita os limites da pista.
     """
-    lower, upper = lateral_bounds(track.w_right, track.w_left, margin)
+    lower, upper = bounds
     offset = np.clip(start, lower, upper)
     residual, (d_prev, d_here, d_next) = _bending(track, offset)
     cost = float(residual @ residual)
@@ -151,7 +164,7 @@ def fill_alphas(
     track: Track,
     s_ctrl: np.ndarray,
     alphas: np.ndarray,
-    margin: float = EDGE_MARGIN,
+    bounds: Bounds | None = None,
 ) -> np.ndarray:
     """Offset lateral em cada amostra da pista, passando pelos pontos de controle.
 
@@ -166,7 +179,7 @@ def fill_alphas(
     pinned[nodes] = True
     start = np.interp(track.s, s_ctrl, alphas, period=track.length)
     start[nodes] = alphas
-    return minimize_bending(track, start, pinned, margin)
+    return minimize_bending(track, start, pinned, bounds or lateral_bounds(track))
 
 
 def raceline_from_alphas(
@@ -174,8 +187,9 @@ def raceline_from_alphas(
     s_ctrl: np.ndarray,
     alphas: np.ndarray,
     n_samples: int = 600,
-    margin: float = EDGE_MARGIN,
+    bounds: Bounds | None = None,
 ) -> Raceline:
+    """Traçado que passa pelos pontos de controle. Com um veículo, `bounds` vem de `car_bounds`."""
     s_ctrl = np.asarray(s_ctrl, dtype=float)
     alphas = np.asarray(alphas, dtype=float)
     if len(s_ctrl) != len(alphas):
@@ -185,7 +199,7 @@ def raceline_from_alphas(
     if np.any(np.diff(s_ctrl) <= 0):
         raise ValueError("s_ctrl deve ser estritamente crescente")
 
-    offset = fill_alphas(track, s_ctrl, alphas, margin)
+    offset = fill_alphas(track, s_ctrl, alphas, bounds)
     points = np.column_stack([
         track.x + offset * track.normal_x,
         track.y + offset * track.normal_y,
