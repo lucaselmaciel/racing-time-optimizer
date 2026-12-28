@@ -5,10 +5,19 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import brentq
 
-RHO_AIR = 1.225
+RHO_AIR = 1.225  # densidade do ar no nível do mar (kg/m³)
 G = 9.81
 DEFAULT_WIDTH = 1.9  # carro de corrida típico (m)
 KERB_WIDTH = 1.5  # o máximo que um carro pode usar de zebra (m)
+
+
+def air_density(altitude: float) -> float:
+    """Densidade do ar (kg/m³) numa pista a `altitude` metros.
+
+    Só a pressão cai com a altitude: a temperatura é a mesma em toda pista. A atmosfera padrão
+    supõe que esfria (0 °C a 2.200 m), mas as corridas são em dias quentes também no alto.
+    """
+    return RHO_AIR * (1.0 - 2.25577e-5 * altitude) ** 5.2559
 
 
 @dataclass
@@ -28,6 +37,8 @@ class Vehicle:
     width: float = DEFAULT_WIDTH
     # Quanto o carro pode passar da borda onde há zebra (m).
     kerb_use: float = 0.0
+    # Densidade do ar na pista (kg/m³): ver `air_density`.
+    air_density: float = RHO_AIR
 
     @property
     def edge_margin(self) -> float:
@@ -36,11 +47,11 @@ class Vehicle:
 
     @property
     def downforce_gain(self) -> float:
-        return 0.5 * RHO_AIR * self.cl_a / (self.mass * G)
+        return 0.5 * self.air_density * self.cl_a / (self.mass * G)
 
     @property
     def drag_gain(self) -> float:
-        return 0.5 * RHO_AIR * self.cd_a / self.mass
+        return 0.5 * self.air_density * self.cd_a / self.mass
 
     @property
     def top_speed(self) -> float:

@@ -1,3 +1,4 @@
+import json
 import math
 
 import pytest
@@ -11,8 +12,8 @@ from sqlalchemy.pool import StaticPool
 from app import models, schemas, services
 from app.db import Base, get_db
 from app.main import app
-from app.sectors import OFFICIAL_SECTORS
-from app.seed import VEHICLES
+from app.track_data import OFFICIAL_SECTORS
+from app.seed import DATA_DIR, VEHICLES
 from engine import load_track_csv
 from engine.vehicle import DEFAULT_WIDTH
 
@@ -121,6 +122,32 @@ def test_track_detail_brings_the_official_sectors(client, session_factory):
     official = OFFICIAL_SECTORS["Spa"]
     assert track["sector_starts"] == official["starts"]
     assert track["official_sectors"] == dict(season=official["season"], pole=official["pole"])
+
+
+def test_laps_use_the_air_of_the_track(client, session_factory):
+    with session_factory() as db:
+        points = db.get(models.Track, 1).points
+        db.add_all([models.Track(id=2, name="Mexico City", points=points), models.Track(id=3, name="Outra", points=points)])
+        db.commit()
+    details, laps, best = {}, {}, {}
+    for track_id in (2, 3):
+        services.invalidate_track(track_id)
+        details[track_id] = client.get(f"/api/tracks/{track_id}").json()
+        laps[track_id] = client.post("/api/laptime", json={**lap_payload(), "track_id": track_id}).json()
+        best[track_id] = client.post("/api/optimize", json=dict(track_id=track_id, vehicle=VEHICLE)).json()["lap"]
+        services.invalidate_track(track_id)
+    assert details[2]["altitude"] > 2000.0 and 0.7 < details[2]["air_ratio"] < 0.8
+    assert (details[3]["altitude"], details[3]["air_ratio"]) == (0.0, 1.0)  # altitude desconhecida
+    # Mesma pista no alto: menos arrasto, então a velocidade máxima sobe.
+    assert max(laps[2]["v"]) > max(laps[3]["v"]) + 0.5
+    assert max(best[2]["v"]) > max(best[3]["v"]) + 0.5
+
+
+def test_every_track_has_an_altitude():
+    names = {path.stem.replace("_", " ").title() for path in DATA_DIR.glob("*.csv")}
+    altitudes = json.loads((DATA_DIR.parent / "track_altitudes.json").read_text(encoding="utf-8"))
+    assert set(altitudes) == names
+    assert all(-10.0 < altitude < 2500.0 for altitude in altitudes.values())
 
 
 def test_track_detail_brings_the_kerbs(client):

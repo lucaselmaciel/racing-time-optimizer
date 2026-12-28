@@ -4,7 +4,8 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas, services
 from app.db import get_db
-from app.sectors import OFFICIAL_SECTORS
+from app.track_data import OFFICIAL_SECTORS, track_altitude
+from engine.vehicle import RHO_AIR, air_density
 
 router = APIRouter(prefix="/api/tracks", tags=["tracks"])
 
@@ -25,10 +26,13 @@ def get_track(track_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "pista não encontrada")
     t = services.get_engine_track(row)
     official = OFFICIAL_SECTORS.get(row.name)
+    altitude = track_altitude(row.name)
     return schemas.TrackDetail(
         id=row.id,
         name=row.name,
         length=t.length,
+        altitude=altitude,
+        air_ratio=air_density(altitude) / RHO_AIR,
         x=t.x.tolist(),
         y=t.y.tolist(),
         s=t.s.tolist(),

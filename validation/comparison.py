@@ -1,14 +1,14 @@
 """Volta real e volta do modelo na mesma pista, prontas para comparar."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import numpy as np
 
-from app.sectors import OFFICIAL_SECTORS
+from app.track_data import OFFICIAL_SECTORS, track_altitude
 from engine import Track, Vehicle, build_track, car_bounds, load_track_csv, optimize_lap_time, raceline_from_alphas, solve
-from engine.vehicle import G
+from engine.vehicle import G, RHO_AIR, air_density
 from validation.alignment import RealSpeed, real_speed_on_track, slowest_points, smooth
 from validation.openf1 import CIRCUITS, ROOT, PoleLap, load_pole_lap
 
@@ -36,6 +36,15 @@ class RealLap:
     def corner_speed(self) -> np.ndarray:
         return self.on_track.speed[self.corners]
 
+    @property
+    def air_density(self) -> float:
+        return air_density(track_altitude(self.title))
+
+    @property
+    def corner_air(self) -> np.ndarray:
+        """Densidade do ar em cada curva, dividida pela do nível do mar."""
+        return np.full(len(self.corners), self.air_density / RHO_AIR)
+
 
 @dataclass
 class ModelLap:
@@ -60,8 +69,9 @@ def real_lap(name: str) -> RealLap:
 
 
 def model_lap(name: str, vehicle: Vehicle) -> ModelLap:
-    """Volta do veículo no traçado otimizado para ele."""
+    """Volta do veículo no traçado otimizado para ele, com o ar da pista."""
     real = real_lap(name)
+    vehicle = replace(vehicle, air_density=real.air_density)
     line = raceline_from_alphas(
         real.track, *optimize_lap_time(real.track, vehicle), n_samples=2400, bounds=car_bounds(real.track, vehicle)
     )
@@ -79,10 +89,11 @@ def all_real_laps(pool) -> list[RealLap]:
     return list(pool.map(real_lap, sorted(CIRCUITS)))
 
 
-def longitudinal_samples(laps: list[PoleLap]) -> dict[str, np.ndarray]:
+def longitudinal_samples(laps: list[RealLap]) -> dict[str, np.ndarray]:
     """Velocidade e aceleração a cada 0,1 s, já sem o efeito de subidas e descidas."""
     parts = []
-    for lap in laps:
+    for real in laps:
+        lap = real.lap
         clock = np.arange(0.0, lap.lap_time, 0.1)
         speed = smooth(np.interp(clock, lap.car_time, lap.speed), 2)
         height = smooth(np.interp(clock, lap.position_time, lap.position[:, 2]), 8)
@@ -91,6 +102,7 @@ def longitudinal_samples(laps: list[PoleLap]) -> dict[str, np.ndarray]:
         brake = np.interp(clock, lap.car_time, lap.brake)
         parts.append(dict(
             speed=speed,
+            air_speed=speed * np.sqrt(real.air_density / RHO_AIR),
             accel=np.gradient(speed, clock) + G * climb / np.maximum(speed, 5.0),
             braking=brake > 50,
             flat_out=(throttle > 97) & (brake < 1),

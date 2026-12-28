@@ -14,7 +14,7 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 
 from engine import Track
-from app.sectors import OFFICIAL_SECTORS_FILE
+from app.track_data import OFFICIAL_SECTORS_FILE
 from validation.alignment import RealSpeed
 from validation.comparison import all_real_laps
 from validation.openf1 import SEASON, PoleLap, download_missing

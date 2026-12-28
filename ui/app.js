@@ -624,6 +624,8 @@ function render() {
   drawDeltaChart();
   updateDriveView();
   $("stat-points").textContent = String(state.controlPoints.length);
+  $("stat-altitude").textContent = state.track ? `${state.track.altitude.toFixed(0)} m` : "—";
+  $("stat-air").textContent = state.track ? `${formatDelta(100 * (state.track.air_ratio - 1), 0)}%` : "—";
   // Renomear e excluir só valem para um traçado salvo.
   $("rename-trajectory").disabled = $("delete-trajectory").disabled = state.trajectoryId === null;
   if (state.lap) {

@@ -24,6 +24,7 @@ def optimize_trajectory(payload: schemas.OptimizeRequest, db: Session = Depends(
     else:
         raise HTTPException(422, "informe vehicle_id ou vehicle")
 
+    vehicle = services.on_track_air(vehicle, track_row)
     track = services.get_engine_track(track_row)
     s_ctrl, alphas = optimize_lap_time(track, vehicle, n_ctrl=payload.n_ctrl)
     control_points = [

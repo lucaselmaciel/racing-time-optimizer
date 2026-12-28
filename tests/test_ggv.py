@@ -1,6 +1,7 @@
 import numpy as np
 
 from engine import Vehicle, raceline_from_alphas, solve
+from engine.vehicle import RHO_AIR, air_density
 
 
 def make_vehicle(**overrides):
@@ -53,3 +54,20 @@ def test_grip_speed_fixed_point_converges(circle_track):
     v = result.v[mid]
     kappa = abs(raceline.kappa[mid])
     assert abs(v**2 * kappa - float(vehicle.a_lat_at(v))) / float(vehicle.a_lat_at(v)) < 0.05
+
+
+def test_air_gets_thinner_with_altitude():
+    assert air_density(0.0) == RHO_AIR
+    # Na Cidade do México a pressão é de uns 780 hPa, contra 1013 hPa no nível do mar.
+    assert abs(air_density(2234.0) / RHO_AIR - 780.0 / 1013.0) < 0.01
+    densities = [air_density(h) for h in (-50.0, 0.0, 200.0, 700.0, 2200.0)]
+    assert densities == sorted(densities, reverse=True)
+
+
+def test_thin_air_is_faster_on_straights_and_slower_in_corners(circle_track):
+    low, high = make_vehicle(cl_a=3.5), make_vehicle(cl_a=3.5, air_density=air_density(2234.0))
+    assert high.top_speed > low.top_speed + 5.0
+    assert high.accel_available(80.0, 0.0) > low.accel_available(80.0, 0.0) + 0.5
+    assert float(high.a_lat_at(0.0)) == float(low.a_lat_at(0.0))
+    line = raceline_from_alphas(circle_track, np.linspace(0.0, circle_track.length, 24, endpoint=False), np.zeros(24))
+    assert solve(high, line).lap_time > solve(low, line).lap_time

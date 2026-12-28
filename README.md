@@ -49,6 +49,7 @@ Configuração via `.env` (copie de `.env.example`):
 - **Comparar com** mostra o traçado atual contra um salvo, ou contra a linha de antes de otimizar, sempre com o veículo selecionado. A referência aparece tracejada na pista, a velocidade das duas fica no mesmo gráfico, e o gráfico de diferença mostra onde cada uma ganha tempo: abaixo do zero, a atual está na frente. Passe o mouse nos gráficos para ver o ponto na pista.
 - Os **setores**, acima do gráfico de velocidade, dividem a volta em três partes e mostram o tempo de cada uma e, com uma referência em **Comparar com**, a diferença em cada um: azul onde a volta atual ganha, laranja onde perde. A soma deles é o tempo de volta. Clique num setor para levar o carro até o começo dele; o fantasma vai junto. As divisas aparecem no mapa (S1, S2 e S3) e nos gráficos. Em 11 pistas são as **divisas oficiais da F1**, com erro de uns 10 m, e a faixa mostra também o tempo da pole de 2025 em cada setor. Nas outras 14 elas são estimadas: ficam em retas, para não dividir uma curva entre dois setores.
 - A **visão do carro**, ao lado do mapa, mostra o veículo selecionado percorrendo o traçado no tempo real da volta, com câmera atrás ou a bordo. No asfalto, a linha é verde onde ele acelera, amarela onde mantém a velocidade e vermelha onde freia. A seta amarela no mapa e o traço amarelo no gráfico mostram onde ele está; clique num gráfico para levá-lo até aquele ponto. Com uma referência em **Comparar com**, aparece um **carro fantasma**, translúcido, na linha tracejada. Os dois largam juntos a cada volta, e clicar num gráfico põe os dois juntos naquele ponto: o painel mostra quem ganhou tempo dali em diante. Quando o seu carro é o mais rápido, o fantasma fica para trás; a câmera "atrás do fantasma" mostra os dois. O formato do carro sai do nome do veículo e, se o nome não disser nada, dos parâmetros.
+- O cálculo usa o **ar da altitude de cada pista**. Na Cidade do México, a 2.234 m, ele é 24% menos denso que no nível do mar: o carro anda mais nas retas e tem menos downforce nas curvas. A altitude e a densidade aparecem na lateral.
 - O traçado é colorido pela velocidade (escuro = lento, claro = rápido); o gráfico inferior mostra o perfil de velocidade e o limite de grip. O eixo horizontal é a posição na linha central, igual para qualquer traçado.
 - Entre os pontos de controle, a linha é a de **menor curvatura que cabe na pista**: ela passa pelos pontos e respeita as bordas. O carro fica inteiro na pista: o centro dele passa a pelo menos meia **largura** da borda. O **uso da zebra** deixa o carro passar da borda, até 1,5 m, só onde há zebra: por dentro das curvas e na saída delas. Os mapas não trazem as zebras, então a posição é estimada pela curvatura; ao aproximar o mapa, elas aparecem em vermelho. Ao trocar para um carro mais largo, os pontos perto da borda são puxados para dentro; os originais ficam guardados. Por isso poucos pontos já dão um traçado bom; cada ponto extra serve para desviar dele.
 
@@ -70,7 +71,7 @@ O GitHub roda tudo isso a cada PR e a cada merge na `main`, no Python 3.12 e no 
 ## Validação com telemetria
 
 O modelo foi comparado com as voltas da pole de F1 de 2025 em 11 pistas. A "Fórmula 1 2025",
-calibrada com elas, erra 1,9% no tempo de volta, em média, e 2,2% em pistas fora do ajuste. Os outros veículos têm
+calibrada com elas, erra 1,7% no tempo de volta, em média, e 1,9% em pistas fora do ajuste. Os outros veículos têm
 parâmetros aproximados. Conclusões e método em [docs/telemetria](docs/telemetria/README.md).
 
 ## Pistas e veículos
@@ -83,8 +84,8 @@ Fórmula 4, GT, Stock Car Brasil, TCR, MotoGP, kart e dois carros de rua), com p
 aproximados de massa, potência, grip mecânico e downforce por categoria.
 
 Para adicionar outra pista, coloque um CSV no formato TUM
-(`x_m, y_m, w_tr_right_m, w_tr_left_m`) em `data/tracks/` e rode `python -m app.seed`
-de novo — o seed é idempotente.
+(`x_m, y_m, w_tr_right_m, w_tr_left_m`) em `data/tracks/`, a altitude dela em `data/track_altitudes.json`
+(sem isso, vale o nível do mar) e rode `python -m app.seed` de novo — o seed é idempotente.
 
 ## Prints
 
