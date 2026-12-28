@@ -407,6 +407,24 @@ def test_vehicles_are_saved_renamed_and_deleted(page):
     expect(name).to_have_value("")
 
 
+def test_message_survives_a_lap_that_was_still_being_computed(page):
+    page.fill("#vehicle-name", "carro do teste")
+    held = []
+    page.route("**/api/laptime", held.append)
+    page.locator('[data-param="mass"]').fill("1234")  # um cálculo em andamento quando o carro é salvo
+    page.wait_for_function("computing")
+    page.click("#save-vehicle")
+    expect(page.locator('#vehicle-select optgroup[label="Meus veículos"] option')).to_have_count(1)
+    page.wait_for_function("pendingCompute")
+    held[0].continue_()
+    page.unroute("**/api/laptime")
+    wait_for_lap(page)
+    expect(page.locator("#status")).to_have_text('veículo "carro do teste" salvo')
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.click("#delete-vehicle")
+    expect(page.locator("#status")).to_contain_text("excluído")
+
+
 def test_saved_car_remembers_the_wing_it_came_from(page):
     choose(page, "#vehicle-select", "Fórmula 1 2025")
     test, summary = page.get_by_role("button", name="Testar asas"), page.locator("#wing-summary")
@@ -448,6 +466,89 @@ def test_compares_with_the_pole(page):
 
     choose(page, "#track-select", "Norisring")
     assert text(page, "#lap-delta") == "" and not page.locator("#delta-canvas").is_visible()
+
+
+def test_compares_with_another_car(page):
+    choose(page, "#vehicle-select", "Fórmula 1 2025")
+    optimize(page)
+    own = hundredths(text(page, "#lap-time"))
+    choose(page, "#reference-select", "GT (grip moderado)")
+    expect(page.locator("#lap-delta")).to_contain_text("vs GT (grip moderado)")
+    gap = hundredths(text(page, "#lap-delta"))
+    assert gap < 0 and sum(sector_column(page, 3)) == gap
+    summary = page.locator("#delta-summary")
+    expect(summary).to_contain_text(re.compile(r"Velocidade máxima: 3\d\d km/h, contra 2\d\d"))
+    expect(summary).not_to_contain_text("melhor traçado")  # os dois já estão otimizados
+    assert page.evaluate("driveView.ghost.car.body !== driveView.driver.car.body")
+
+    # É o tempo que o GT faz quando é ele o carro da tela. Contra si mesmo, a diferença é zero.
+    choose(page, "#vehicle-select", "GT (grip moderado)")
+    expect(summary).to_contain_text("usa o melhor traçado para ele")
+    optimize(page)
+    assert hundredths(text(page, "#lap-time")) == own - gap
+    assert text(page, "#lap-delta").startswith("0 s vs GT (grip moderado) (salvo)")
+    # Editado no painel, ele é comparado com o que está salvo.
+    page.locator('[data-param="mass"]').fill("1400")
+    expect(page.locator("#lap-delta")).to_contain_text(re.compile(r"^\+\d"))
+
+    # O carro continua como referência na pista seguinte, no traçado dela.
+    choose(page, "#track-select", "Norisring")
+    expect(page.locator("#lap-delta")).to_contain_text("vs GT (grip moderado)")
+    assert abs(hundredths(text(page, "#lap-delta"))) < 1500
+
+
+def test_track_can_change_while_the_other_car_is_optimized(page):
+    def held(path):
+        requests = []
+        page.route(path, requests.append)
+        return requests
+
+    option = lambda selector, label: page.locator(f"{selector} option", has_text=label).first.get_attribute("value")
+    optimizing = held("**/api/optimize")
+    page.select_option("#reference-select", option("#reference-select", "GT (grip moderado)"))
+    expect(page.locator("#status")).to_contain_text("otimizando o traçado de")
+    page.select_option("#track-select", option("#track-select", "Norisring"))
+    expect(page.locator("#lap-time")).to_have_text("—")
+    laps = held("**/api/laptime")
+    page.unroute("**/api/optimize")
+    with page.expect_request("**/api/laptime"):
+        optimizing[0].continue_()
+    # A volta que chegou é a da pista anterior: ela não aparece nem por um instante.
+    assert text(page, "#lap-time") == "—"
+    laps[0].continue_()
+    page.unroute("**/api/laptime")
+    wait_for_lap(page)
+    expect(page.locator("#lap-delta")).to_contain_text("vs GT (grip moderado)")
+    assert page.evaluate("[state.lap, state.reference.lap].every((lap) => Math.abs(lap.length - state.track.length) < 60)")
+
+
+def test_a_saved_car_as_reference_follows_what_happens_to_it(page):
+    page.on("dialog", lambda dialog: dialog.accept())
+    status, delta = page.locator("#status"), page.locator("#lap-delta")
+    choose(page, "#vehicle-select", "Kart")
+    page.fill("#vehicle-name", "kart <b>leve</b> & bom")
+    page.click("#save-vehicle")
+    expect(status).to_contain_text("salvo")
+    choose(page, "#reference-select", "kart <b>leve")
+    expect(delta).to_contain_text("vs kart <b>leve</b> & bom")
+    page.locator("#speed-canvas").hover(position=dict(x=400, y=80))
+    expect(page.locator("#chart-tooltip")).to_contain_text("kart <b>leve</b> & bom")
+    before = delta.inner_text()
+
+    page.locator('[data-param="mass"]').fill("300")
+    expect(delta).not_to_have_text(before)
+    page.click("#save-vehicle")
+    expect(status).to_contain_text("salvo")
+    # Salvo mais pesado, ele volta a ser a própria referência: só o traçado difere.
+    slower = hundredths(delta.inner_text())
+    page.fill("#vehicle-name", "kart pesado")
+    page.click("#rename-vehicle")
+    expect(delta).to_contain_text("vs kart pesado")
+    assert hundredths(delta.inner_text()) == slower
+    page.click("#delete-vehicle")
+    expect(status).to_contain_text("excluído")
+    expect(delta).to_have_text("")
+    assert page.locator("#reference-select").input_value() == ""
 
 
 def test_charts_and_sectors_move_the_car(page):

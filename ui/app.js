@@ -16,7 +16,11 @@ const state = {
   controlPoints: [],  // [{s, alpha}]
   lap: null,          // resposta de /api/laptime
   previousPoints: null, // pontos de antes da última otimização
-  reference: null,    // {value, controlPoints, lap, vehicleKey}, a volta comparada; a pole já vem com `lap`
+  optimizedLine: null, // `lineKey` do que saiu da última otimização
+  // A volta comparada: {value, lap} e mais o que a define. Um traçado traz `controlPoints` e
+  // `vehicleKey`, o veículo com que foi calculada; outro carro traz `vehicle`; a pole já vem com `lap`.
+  reference: null,
+  carLaps: new Map(), // melhor volta de cada carro já comparado, por pista e parâmetros
   comparison: null,   // resultado de compareLaps, refeito a cada render
   drag: null,         // índice do ponto arrastado
   hoverPoint: null,   // índice do ponto sob o mouse
@@ -520,6 +524,23 @@ function comparisonSummary() {
   return parts.length ? `A volta atual ${parts.join(" e ")}.` : "";
 }
 
+// Entre dois carros, a diferença não nasce em curvas isoladas: o que os separa é a velocidade.
+function carsSummary({ v, referenceV }) {
+  const speeds = (pick) => `${(pick(...v) * 3.6).toFixed(0)} km/h, contra ${(pick(...referenceV) * 3.6).toFixed(0)}`;
+  const facts = `Velocidade máxima: ${speeds(Math.max)}. Na curva mais lenta: ${speeds(Math.min)}.`;
+  if (state.optimizedLine === lineKey()) return facts;
+  return `${facts} ${referenceName()} usa o melhor traçado para ele: se o atual ainda não estiver otimizado, ` +
+    "otimize também, para uma comparação justa.";
+}
+
+// O traçado atual com este carro nesta pista: qualquer mudança dá outra chave.
+const lineKey = () => carKey(state.track.id, state.vehicle) + JSON.stringify(state.controlPoints);
+
+// Identifica uma resposta por pista e parâmetros: salvar ou renomear o carro não a muda.
+function carKey(trackId, { id, name, original, base_cl_a, base_cd_a, ...params }) {
+  return JSON.stringify([trackId, params]);
+}
+
 // ---------- O que mais melhora a volta ----------
 // Parâmetro da API → nome, unidade e fator para a unidade da tela.
 const GAIN_LABELS = {
@@ -579,11 +600,6 @@ function showGains(gains) {
 // ideal seria outra a cada clique.
 const wingRequest = () => ({ track_id: state.track.id, vehicle: { ...state.vehicle, ...state.wingBase } });
 
-// O que muda a resposta: salvar ou renomear o carro não muda.
-function wingKey({ track_id, vehicle }) {
-  const { id, name, original, base_cl_a, base_cd_a, ...params } = vehicle;
-  return JSON.stringify([track_id, params]);
-}
 
 const fastestWing = () => state.wing.laps.reduce((a, b) => (b.lap_time < a.lap_time ? b : a));
 
@@ -594,12 +610,12 @@ function currentWing() {
 }
 
 async function testWings() {
-  const request = wingRequest(), key = wingKey(request);
+  const request = wingRequest(), key = carKey(request.track_id, request.vehicle);
   $("test-wings").disabled = true;
   $("test-wings").textContent = "Testando…";
   try {
     state.wing = { key, laps: await postJSON("/api/wing", request) };
-    const same = key === wingKey(wingRequest());
+    const same = key === carKey(state.track.id, wingRequest().vehicle);
     setStatus(same ? "asas testadas" : "o carro ou a pista mudou durante o teste das asas: teste de novo", !same);
   } catch (err) {
     setStatus(err.message, true);
@@ -626,7 +642,7 @@ function wingSummary(best, current) {
 // O resultado só vale para a pista e o carro do teste: qualquer outra mudança o esconde.
 function showWing() {
   $("wing").hidden = !state.track || !state.vehicle || !(state.vehicle.cl_a > 0);
-  const valid = Boolean(state.wing) && !$("wing").hidden && state.wing.key === wingKey(wingRequest());
+  const valid = Boolean(state.wing) && !$("wing").hidden && state.wing.key === carKey(state.track.id, wingRequest().vehicle);
   $("wing-result").hidden = !valid;
   $("wing-intro").hidden = valid;
   if (!valid) return;
@@ -688,10 +704,19 @@ function onWingMove(e) {
 }
 
 // ---------- Comparação ----------
-// Recalcula a volta de referência só quando o veículo muda: as duas usam sempre o mesmo.
+// Calcula a volta de referência que falta. A de um traçado usa o veículo atual, e é refeita
+// quando ele muda; a de outro carro usa o melhor traçado para ele.
 async function updateReference() {
   const ref = state.reference;
   if (!ref || ref.value === "pole" || !state.track || !state.vehicle) return;
+  if (ref.vehicle) {
+    if (ref.lap) return;
+    const key = carKey(state.track.id, ref.vehicle);
+    setStatus(`otimizando o traçado de "${ref.vehicle.name}" para comparar…`);
+    ref.lap = (await postJSON("/api/optimize", { track_id: state.track.id, vehicle: ref.vehicle })).lap;
+    state.carLaps.set(key, ref.lap);
+    return;
+  }
   const vehicleKey = JSON.stringify(state.vehicle);
   if (ref.vehicleKey === vehicleKey) return;
   ref.lap = await postJSON("/api/laptime", {
@@ -702,12 +727,19 @@ async function updateReference() {
   ref.vehicleKey = vehicleKey;
 }
 
-// `value`: "" (sem comparação), "pole" (volta real), "previous" (linha antes de otimizar) ou o
-// id de um traçado.
+// `value`: "" (sem comparação), "pole" (volta real), "previous" (linha antes de otimizar), "car-"
+// e o id de um veículo, ou o id de um traçado.
 function selectReference(value) {
   if (value === "pole") {
     const lap = state.track.pole_lap;
-    state.reference = lap && { value, controlPoints: null, lap, vehicleKey: null };
+    state.reference = lap && { value, lap };
+    return;
+  }
+  if (value.startsWith("car-")) {
+    const vehicle = state.vehicles.find((v) => `car-${v.id}` === value);
+    state.reference = vehicle
+      ? { value, vehicle, lap: state.carLaps.get(carKey(state.track.id, vehicle)) || null }
+      : null;
     return;
   }
   let controlPoints = null;
@@ -718,6 +750,13 @@ function selectReference(value) {
     controlPoints = saved ? saved.control_points : null;
   }
   state.reference = controlPoints ? { value, controlPoints, lap: null, vehicleKey: null } : null;
+}
+
+function optionGroup(label, options) {
+  const group = document.createElement("optgroup");
+  group.label = label;
+  group.append(...options.map(([name, value]) => new Option(name, String(value))));
+  return group;
 }
 
 function fillReferenceOptions() {
@@ -733,8 +772,11 @@ function fillReferenceOptions() {
     sel.options[1].disabled = true;
   }
   if (state.previousPoints) sel.add(new Option("linha antes de otimizar", "previous"));
-  state.trajectories.forEach((t) => sel.add(new Option(t.name, String(t.id))));
-  // Os pontos salvos podem ter mudado, e a referência pode ter sido excluída.
+  sel.append(
+    optionGroup("Traçados salvos, com o veículo atual", state.trajectories.map((t) => [t.name, t.id])),
+    optionGroup("Outro veículo, no melhor traçado dele", state.vehicles.map((v) => [v.name, `car-${v.id}`])),
+  );
+  // Os pontos ou o carro salvos podem ter mudado, e a referência pode ter sido excluída.
   selectReference(value);
   sel.value = state.reference ? value : "";
 }
@@ -742,12 +784,18 @@ function fillReferenceOptions() {
 const isPole = () => Boolean(state.reference) && state.reference.value === "pole";
 
 function referenceName() {
-  return isPole() ? `pole de ${state.reference.lap.season}` : "referência";
+  if (isPole()) return `pole de ${state.reference.lap.season}`;
+  const vehicle = state.reference && state.reference.vehicle;
+  if (!vehicle) return "referência";
+  // O próprio carro, comparado com as mudanças que estão no painel.
+  return vehicle.id === state.vehicle.id ? `${vehicle.name} (salvo)` : vehicle.name;
 }
 
 // ---------- Recalcular ----------
-let computing = false, pendingCompute = false;
+let computing = false, pendingCompute = false, computation = null;
 
+// Termina quando a volta na tela é a dos dados atuais, mesmo que outro cálculo já estivesse em
+// andamento: quem espera pode então mostrar a própria mensagem, e ela não é apagada.
 async function recompute() {
   if (!state.track || !state.vehicle) return;
   if (state.controlPoints.length < 3) {
@@ -756,19 +804,27 @@ async function recompute() {
     updateGains();
     return;
   }
-  if (computing) { pendingCompute = true; return; }
+  if (computing) pendingCompute = true;
+  else computation = computeLap();
+  await computation;
+}
+
+async function computeLap() {
   computing = true;
   let failed = false;
+  const { track } = state;
   try {
     const t0 = performance.now();
-    [state.lap] = await Promise.all([
+    const [lap] = await Promise.all([
       postJSON("/api/laptime", {
-        track_id: state.track.id,
+        track_id: track.id,
         vehicle: state.vehicle,
         control_points: state.controlPoints,
       }),
       updateReference(),
     ]);
+    // Se a pista mudou enquanto isso, a volta é da anterior.
+    if (state.track === track) state.lap = lap;
     setStatus(`recalculado em ${(performance.now() - t0).toFixed(0)} ms`);
   } catch (err) {
     failed = true;
@@ -776,7 +832,7 @@ async function recompute() {
   } finally {
     computing = false;
     render();
-    if (pendingCompute) { pendingCompute = false; recompute(); }
+    if (pendingCompute) { pendingCompute = false; await recompute(); }
     // Arrastando um ponto, a volta muda sem parar: a análise espera ele ser solto.
     else if (!failed && state.drag === null) updateGains();
   }
@@ -801,6 +857,11 @@ function formatSectorTime(t) {
   return t < 60 ? t.toFixed(2) : formatLapTime(t);
 }
 
+// Para o nome que a pessoa deu a um veículo poder entrar num innerHTML.
+function escapeHtml(text) {
+  return text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
+}
+
 // Diferença com sinal: "−0.42", "+0.10", "0".
 function formatDelta(seconds, digits) {
   const text = Math.abs(seconds).toFixed(digits);
@@ -822,7 +883,7 @@ function render() {
   $("delta-block").hidden = $("legend-reference").hidden = !cmp;
   $("legend-grip").hidden = Boolean(cmp);
   $("legend-current").textContent = cmp ? "atual" : "velocidade";
-  $("delta-summary").textContent = cmp ? comparisonSummary() : "";
+  $("delta-summary").textContent = !cmp ? "" : state.reference.vehicle ? carsSummary(cmp) : comparisonSummary();
   $("lap-delta").textContent = cmp ? `${formatDelta(state.lap.lap_time - referenceLap.lap_time, 2)} s vs ${referenceName()}` : "";
   document.querySelectorAll(".reference-name").forEach((element) => { element.textContent = referenceName(); });
   drawTrack();
@@ -853,13 +914,8 @@ function render() {
 }
 
 function fillVehicleOptions() {
-  const groups = [["Meus veículos", false], ["Originais", true]].map(([label, original]) => {
-    const group = document.createElement("optgroup");
-    group.label = label;
-    const vehicles = state.vehicles.filter((vehicle) => vehicle.original === original);
-    group.append(...vehicles.map(({ name, id }) => new Option(name, String(id))));
-    return group;
-  });
+  const groups = [["Meus veículos", false], ["Originais", true]].map(([label, original]) =>
+    optionGroup(label, state.vehicles.filter((v) => v.original === original).map(({ name, id }) => [name, id])));
   $("vehicle-select").replaceChildren(...groups.filter((group) => group.children.length > 0));
 }
 
@@ -935,7 +991,7 @@ function updateDriveView() {
   driveView.setTrack(state.track);
   if (state.vehicle) driveView.setVehicle(state.vehicle);
   driveView.setLap(state.lap);
-  driveView.setReference(state.comparison ? state.reference.lap : null, isPole() ? POLE_CAR : state.vehicle);
+  driveView.setReference(state.comparison ? state.reference.lap : null, isPole() ? POLE_CAR : (state.reference && state.reference.vehicle) || state.vehicle);
   $("ghost-hint").hidden = !state.comparison;
   $("pole-hint").hidden = !state.comparison || !isPole();
   updateDriveControls();
@@ -991,14 +1047,15 @@ function showCar(pose, ghost) {
 
 // ---------- Carregamento ----------
 async function loadTrack(trackId) {
-  const comparedWithPole = isPole();
+  // A pole e um carro valem em qualquer pista; um traçado, só na dele.
+  const kept = isPole() || (state.reference && state.reference.vehicle) ? state.reference.value : null;
   state.track = await api(`/api/tracks/${trackId}`);
   // A volta da pista anterior não vale nesta, nem a análise dela.
   state.lap = null;
   updateGains();
   state.previousPoints = null;
   state.reference = null;
-  if (comparedWithPole) selectReference("pole");
+  if (kept) selectReference(kept);
   fitView();
   await loadTrajectories();
   recompute();
@@ -1174,7 +1231,7 @@ function onChartMove(e) {
   const speed = (v) => `<b>${(v * 3.6).toFixed(0)} km/h</b>`;
   tooltip.innerHTML = `<b>${(lap.station[i] / 1000).toFixed(2)} km</b><br>` + (cmp
     ? `<i class="swatch swatch-v"></i> ${speed(lap.v[i])} atual<br>` +
-      `<i class="swatch swatch-reference"></i> ${speed(cmp.referenceV[i])} ${referenceName()}<br>` +
+      `<i class="swatch swatch-reference"></i> ${speed(cmp.referenceV[i])} ${escapeHtml(referenceName())}<br>` +
       `<b>${formatDelta(cmp.delta[i], 2)} s</b> até aqui`
     : `<i class="swatch swatch-v"></i> ${speed(lap.v[i])} velocidade<br>` +
       `<i class="swatch swatch-grip"></i> ${speed(Math.min(lap.v_grip[i], 999 / 3.6))} limite de grip`);
@@ -1274,6 +1331,7 @@ async function optimizeLine(done, against) {
     }
     state.controlPoints = res.control_points.map((cp) => ({ ...cp }));
     state.lap = res.lap;
+    state.optimizedLine = lineKey();
     startNewTrajectory(`${state.track.name} — ${state.vehicle.name}`);
     await updateReference();
     if (before) {
@@ -1378,6 +1436,13 @@ $("delete-trajectory").addEventListener("click", async () => {
   }
 });
 
+// O carro salvo, renomeado ou excluído também pode ser a referência.
+async function reloadVehicles() {
+  state.vehicles = await api("/api/vehicles");
+  fillVehicleOptions();
+  if (state.track) fillReferenceOptions();
+}
+
 $("save-vehicle").addEventListener("click", async () => {
   if (!state.vehicle) return;
   const name = $("vehicle-name").value.trim();
@@ -1394,10 +1459,9 @@ $("save-vehicle").addEventListener("click", async () => {
     const saved = existing
       ? await postJSON(`/api/vehicles/${existing.id}`, payload, "PUT")
       : await postJSON("/api/vehicles", payload);
-    state.vehicles = await api("/api/vehicles");
-    fillVehicleOptions();
+    await reloadVehicles();
     pickVehicle(saved);
-    render();
+    await recompute();
     setStatus(`veículo "${name}" salvo`);
   } catch (err) {
     setStatus(err.message, true);
@@ -1419,11 +1483,10 @@ $("rename-vehicle").addEventListener("click", async () => {
   try {
     // Só o nome muda: vão os parâmetros salvos, e os que estão em edição continuam na tela.
     await postJSON(`/api/vehicles/${selected.id}`, { ...selected, name }, "PUT");
-    state.vehicles = await api("/api/vehicles");
-    fillVehicleOptions();
+    await reloadVehicles();
     $("vehicle-select").value = String(selected.id);
     state.vehicle.name = name;
-    render();
+    await recompute();
     setStatus(`veículo "${selected.name}" renomeado para "${name}"`);
   } catch (err) {
     setStatus(err.message, true);
@@ -1435,8 +1498,7 @@ $("delete-vehicle").addEventListener("click", async () => {
   if (!confirm(`Excluir o veículo "${name}"? Não dá para desfazer.`)) return;
   try {
     await api(`/api/vehicles/${id}`, { method: "DELETE" });
-    state.vehicles = await api("/api/vehicles");
-    fillVehicleOptions();
+    await reloadVehicles();
     pickVehicle(firstVehicle());
     await recompute();
     setStatus(`veículo "${name}" excluído`);
