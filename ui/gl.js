@@ -284,4 +284,16 @@ class Renderer {
     gl.bindVertexArray(mesh.array);
     gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
   }
+
+  // Objeto translúcido de várias peças: primeiro só a profundidade, depois a cor. Assim aparece
+  // apenas a superfície da frente, e não as peças de dentro umas por cima das outras.
+  drawTranslucent(parts, opacity) {
+    const { gl } = this;
+    gl.colorMask(false, false, false, false);
+    for (const { mesh, model } of parts) this.draw(mesh, model);
+    gl.colorMask(true, true, true, true);
+    gl.depthFunc(gl.LEQUAL);
+    for (const { mesh, model, tint } of parts) this.draw(mesh, model, { tint, opacity });
+    gl.depthFunc(gl.LESS);
+  }
 }

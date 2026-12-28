@@ -596,6 +596,9 @@ function updateDriveView() {
   driveView.setTrack(state.track);
   if (state.vehicle) driveView.setVehicle(state.vehicle);
   driveView.setLap(state.lap);
+  driveView.setReference(state.comparison ? state.reference.lap : null);
+  $("ghost-hint").hidden = !state.comparison;
+  updateDriveControls();
   // Mesmo pausado: a seta precisa acompanhar o zoom do mapa.
   driveView.requestFrame();
 }
@@ -605,8 +608,27 @@ function updateDriveControls() {
   $("drive-camera").textContent = `Câmera: ${CAMERAS[driveView.camera]}`;
 }
 
-// A cada quadro: painel do carro, seta no mapa e cursor no gráfico de velocidade.
-function showCar(pose) {
+function moveMarker(marker, pose) {
+  const [x, y] = toScreen(pose.x, pose.y);
+  marker.style.transform = `translate(${x}px, ${y}px) rotate(${-pose.heading}rad)`;
+}
+
+// O fantasma: seta no mapa, velocidade dele e a diferença desde o ponto em que estavam juntos.
+function showGhost(ghost) {
+  $("ghost-marker").toggleAttribute("hidden", !ghost);
+  $("drive-gap").hidden = $("drive-ghost-speed").hidden = !ghost;
+  if (!ghost) return;
+  moveMarker($("ghost-marker"), ghost.pose);
+  const text = formatDelta(ghost.gap, 2);
+  $("drive-gap-value").textContent = `${text} s`;
+  $("drive-gap-value").className = text === "0" ? "" : ghost.gap < 0 ? "ahead" : "behind";
+  $("drive-gap-since").textContent = `desde ${ghost.together === 0 ? "a largada" : `o km ${(ghost.together / 1000).toFixed(1)}`}`;
+  $("drive-ghost-speed").textContent = `referência ${(ghost.pose.v * 3.6).toFixed(0)} km/h`;
+}
+
+// A cada quadro: painel do carro, setas no mapa e cursor no gráfico de velocidade.
+function showCar(pose, ghost) {
+  showGhost(ghost);
   for (const id of ["drive-hud", "car-marker", "car-cursor"]) $(id).toggleAttribute("hidden", !pose);
   // Com pontos suficientes a volta só está sendo calculada: não é hora de pedir pontos.
   $("drive-message").hidden = Boolean(pose) || state.controlPoints.length >= 3;
@@ -617,13 +639,12 @@ function showCar(pose) {
   const g = Math.hypot(pose.along, pose.lateral) / GRAVITY;
   $("drive-g").textContent = `${g.toFixed(1)} g`;
   // O anel de fora vale 5 g para os carros com muito downforce e 2 g para os outros.
-  const ring = (driveView.motion.strongest > 2.2 * GRAVITY ? 5 : 2) * GRAVITY;
+  const ring = (driveView.driver.motion.strongest > 2.2 * GRAVITY ? 5 : 2) * GRAVITY;
   const reach = 30 / Math.max(ring, g * GRAVITY);
   $("g-dot").setAttribute("cx", (pose.lateral * reach).toFixed(1));
   $("g-dot").setAttribute("cy", (pose.along * reach).toFixed(1));
 
-  const [x, y] = toScreen(pose.x, pose.y);
-  $("car-marker").style.transform = `translate(${x}px, ${y}px) rotate(${-pose.heading}rad)`;
+  moveMarker($("car-marker"), pose);
   const plotWidth = speedCanvas.clientWidth - CHART_PAD.left - CHART_PAD.right;
   const cursor = $("car-cursor").style;
   cursor.height = `${speedCanvas.clientHeight - CHART_PAD.top - CHART_PAD.bottom}px`;
