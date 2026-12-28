@@ -38,7 +38,7 @@ jobs:
         run: python -m pytest --postgres --durations=5
 
   ui:
-    name: Tela
+    name: "Tela: cálculos"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -48,6 +48,18 @@ jobs:
           node-version: "24"
       - name: Roda os testes dos cálculos da tela
         run: node --test "tests/ui/*.test.js"
+
+  # Os testes da página são os mais demorados: cada parte roda numa máquina.
+  page:
+    name: "Tela: página ${{ matrix.part }} de 2"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
@@ -57,11 +69,11 @@ jobs:
         run: python -m pip install -e ".[dev,page]"
       # O Chrome já vem na máquina do GitHub.
       - name: Usa a página no navegador
-        run: python -m pytest --page --durations=5 tests/test_page.py
+        run: python -m pytest --page --part ${{ matrix.part }}/2 --durations=5 tests/test_page.py
       - name: Guarda as imagens das falhas
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: imagens-da-tela
+          name: imagens-da-tela-${{ matrix.part }}
           path: test-results/
           if-no-files-found: ignore
