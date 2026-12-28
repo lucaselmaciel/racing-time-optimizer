@@ -509,6 +509,60 @@ function comparisonSummary() {
   return parts.length ? `A volta atual ${parts.join(" e ")}.` : "";
 }
 
+// ---------- O que mais melhora a volta ----------
+// Parâmetro da API → nome, unidade e fator para a unidade da tela.
+const GAIN_LABELS = {
+  mass: ["Massa", "kg"],
+  power: ["Potência", "kW", 1e-3],
+  a_accel_max: ["Aceleração máxima", "m/s²"],
+  a_brake_max: ["Frenagem máxima", "m/s²"],
+  a_brake_cap: ["Teto de freada", "m/s²"],
+  a_lat_max: ["Grip lateral", "m/s²"],
+  cd_a: ["Arrasto (Cd·A)", "m²"],
+  cl_a: ["Downforce (Cl·A)", "m²"],
+  crr: ["Rolamento (Crr)", ""],
+  v_max: ["Velocidade máxima", "km/h", 3.6],
+};
+const SMALL_GAIN = 0.02; // abaixo disso (s), o parâmetro vai para a nota, e não para a lista
+
+let gainsRequest = 0;
+
+async function updateGains() {
+  const request = ++gainsRequest;
+  let gains = [];
+  if (state.lap) {
+    try {
+      gains = await postJSON("/api/gains", {
+        track_id: state.track.id, vehicle: state.vehicle, control_points: state.controlPoints,
+      });
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  }
+  // Uma resposta atrasada não vale: a volta já é outra.
+  if (request === gainsRequest) showGains(gains);
+}
+
+function showGains(gains) {
+  $("gains").hidden = gains.length === 0;
+  const matters = gains.filter((gain) => Math.abs(gain.lap_delta) >= SMALL_GAIN);
+  const best = Math.max(0, ...matters.map((gain) => -gain.lap_delta));
+  $("gains-list").replaceChildren(...matters.map(({ field, step, lap_delta: delta }) => {
+    const [name, unit, factor = 1] = GAIN_LABELS[field];
+    const amount = Number(Math.abs(step * factor).toPrecision(3));
+    const row = document.createElement("li");
+    row.innerHTML = `<span>${name} <small>${step < 0 ? "−" : "+"}${amount} ${unit}</small></span>` +
+      `<span class="bar" style="width: ${Math.max(0, (-100 * delta) / best)}%"></span><b></b>`;
+    showDelta(row.lastElementChild, delta);
+    return row;
+  }));
+  const rest = gains.filter((gain) => !matters.includes(gain)).map(({ field }) => {
+    const [name] = GAIN_LABELS[field];
+    return name[0].toLowerCase() + name.slice(1);
+  });
+  $("gains-note").textContent = rest.length ? `Mudam a volta em menos de ${SMALL_GAIN} s: ${rest.join(", ")}.` : "";
+}
+
 // ---------- Comparação ----------
 // Recalcula a volta de referência só quando o veículo muda: as duas usam sempre o mesmo.
 async function updateReference() {
@@ -575,10 +629,12 @@ async function recompute() {
   if (state.controlPoints.length < 3) {
     state.lap = null;
     render();
+    updateGains();
     return;
   }
   if (computing) { pendingCompute = true; return; }
   computing = true;
+  let failed = false;
   try {
     const t0 = performance.now();
     [state.lap] = await Promise.all([
@@ -591,11 +647,14 @@ async function recompute() {
     ]);
     setStatus(`recalculado em ${(performance.now() - t0).toFixed(0)} ms`);
   } catch (err) {
+    failed = true;
     setStatus(err.message, true);
   } finally {
     computing = false;
     render();
     if (pendingCompute) { pendingCompute = false; recompute(); }
+    // Arrastando um ponto, a volta muda sem parar: a análise espera ele ser solto.
+    else if (!failed && state.drag === null) updateGains();
   }
 }
 
@@ -783,8 +842,9 @@ function showCar(pose, ghost) {
 async function loadTrack(trackId) {
   const comparedWithPole = isPole();
   state.track = await api(`/api/tracks/${trackId}`);
-  // A volta da pista anterior não vale nesta.
+  // A volta da pista anterior não vale nesta, nem a análise dela.
   state.lap = null;
+  updateGains();
   state.previousPoints = null;
   state.reference = null;
   if (comparedWithPole) selectReference("pole");
@@ -1067,6 +1127,7 @@ $("optimize").addEventListener("click", async () => {
   } finally {
     btn.disabled = false;
     render();
+    updateGains();
   }
 });
 

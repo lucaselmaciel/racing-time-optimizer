@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from engine import LapResult, Raceline, Track, Vehicle, build_track, car_bounds, raceline_from_alphas, solve
+from engine.gains import Gain, lap_gains
 from engine.geometry import clamp_alphas
 from app import models, schemas
 from app.track_data import track_altitude, track_grip
@@ -73,6 +74,12 @@ def compute_lap(track: Track, vehicle: Vehicle, control_points: list, n_samples:
     raceline = raceline_from_alphas(track, s_ctrl, alphas, n_samples=n_samples * _OVERSAMPLING, bounds=bounds)
     result = solve(vehicle, raceline)
     return raceline, result
+
+
+def compute_gains(row: models.Track, vehicle: Vehicle, control_points: list) -> list[Gain]:
+    """O que mais melhora a volta deste veículo, neste traçado."""
+    raceline, _ = compute_lap(get_engine_track(row), on_track(vehicle, row), control_points)
+    return lap_gains(vehicle, raceline, track_altitude(row.name), track_grip(row.name) or 1.0)
 
 
 def lap_response(raceline: Raceline, result: LapResult) -> schemas.LapResponse:
