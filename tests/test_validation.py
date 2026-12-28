@@ -33,6 +33,20 @@ def simulated(suzuka):
     return line, solve(FORMULA, line)
 
 
+def test_each_team_is_represented_by_its_best_lap(monkeypatch):
+    lap = lambda driver, time, out=False: dict(
+        driver_number=driver, lap_duration=time, date_start="2025-09-06T14:00:00+00:00", is_pit_out_lap=out)
+    answers = {
+        "/drivers": [dict(driver_number=d, team_name=team) for d, team in ((1, "A"), (2, "A"), (3, "B"))],
+        "/laps": [lap(1, 80.0), lap(2, 79.5), lap(2, None), lap(3, 78.0, out=True), lap(3, 81.0)],
+        "/car_data": [dict(date="2025-09-06T14:00:01+00:00", speed=300, throttle=100, brake=0, drs=12)],
+    }
+    monkeypatch.setattr(openf1, "_get", lambda client, path: answers[path.split("?")[0]])
+    teams = openf1._download_teams(None, 9)
+    assert {team: data["lap"] for team, data in teams.items()} == {"A": 79.5, "B": 81.0}
+    assert teams["A"]["car"] == [["2025-09-06T14:00:01+00:00", 300, 100, 0, 12]]
+
+
 SUZUKA_LENGTH = build_track(*load_track_csv("data/tracks/suzuka.csv")).length
 # Onde a velocidade muda depressa, para ela localizar as divisas no tempo.
 SECTOR_STARTS = np.array([5700.0, 2150.0, 4650.0])

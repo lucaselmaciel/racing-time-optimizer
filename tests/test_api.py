@@ -163,7 +163,22 @@ def test_gains_match_the_laps_of_the_changed_vehicle(client, monkeypatch):
         assert lap - today == pytest.approx(gain["lap_delta"], abs=1e-6), gain["field"]
 
 
-@pytest.mark.parametrize("path", ["/api/laptime", "/api/gains", "/api/optimize"])
+def test_wing_laps_use_the_track_and_come_true(client, monkeypatch):
+    request = dict(track_id=1, vehicle=VEHICLE)
+    average = client.post("/api/wing", json=request).json()
+    monkeypatch.setattr(track_data, "_GRIPS", {"Norisring": 1.05})
+    laps = client.post("/api/wing", json=request).json()
+    assert [lap["cl_a"] for lap in laps] == sorted(lap["cl_a"] for lap in laps)
+    assert all(lap["lap_time"] < other["lap_time"] - 0.2 for lap, other in zip(laps, average))
+    # A asa que o carro já tem, otimizada por aqui, dá o tempo que a curva promete.
+    own = next(lap for lap in laps if (lap["cl_a"], lap["cd_a"]) == (VEHICLE["cl_a"], VEHICLE["cd_a"]))
+    optimized = client.post("/api/optimize", json=request).json()["lap"]["lap_time"]
+    assert own["lap_time"] == pytest.approx(optimized, abs=0.1)
+    without_wing = client.post("/api/wing", json=dict(track_id=1, vehicle={**VEHICLE, "cl_a": 0.0}))
+    assert without_wing.status_code == 422 and "não tem asa" in without_wing.json()["detail"]
+
+
+@pytest.mark.parametrize("path", ["/api/laptime", "/api/gains", "/api/wing", "/api/optimize"])
 def test_unknown_track_or_vehicle_is_refused(client, path):
     ask = lambda **changes: client.post(path, json={**lap_payload(), "vehicle": None, **changes})
     assert ask(track_id=99, vehicle=VEHICLE).status_code == 404

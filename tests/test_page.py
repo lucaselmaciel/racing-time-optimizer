@@ -251,6 +251,41 @@ def test_shows_what_improves_the_lap_most(page):
     expect(rows.first).to_contain_text(re.compile("Potência|Arrasto"))
 
 
+def test_ideal_wing(page):
+    choose(page, "#vehicle-select", "Fórmula 1 2025")
+    result, summary = page.locator("#wing-result"), page.locator("#wing-summary")
+    test, use = page.get_by_role("button", name="Testar asas"), page.get_by_role("button", name="Usar esta asa")
+    expect(result).to_be_hidden()
+    optimize(page)
+    before = hundredths(text(page, "#lap-time"))
+
+    # Em Monza, menos asa; e a volta com ela ganha perto do prometido.
+    test.click()
+    expect(summary).to_contain_text(re.compile(r"A ideal tem \d+% menos downforce"))
+    promised = hundredths(re.search(r"vale (\S+) s", summary.inner_text())[1])
+    use.click()
+    expect(page.locator("#status")).to_contain_text("asa ideal no carro")
+    wait_for_lap(page)
+    gained = before - hundredths(text(page, "#lap-time"))
+    assert gained > 0 and abs(gained - promised) < 15
+    assert float(page.locator('[data-param="cl_a"]').input_value()) < 4.1
+    expect(summary).to_contain_text("já é a ideal")
+    expect(use).to_be_hidden()
+
+    # Testar de novo não muda a resposta: as asas continuam contadas a partir da original.
+    test.click()
+    expect(test).to_be_enabled()
+    expect(summary).to_contain_text("já é a ideal")
+    page.locator("#wing-canvas").hover()
+    expect(page.locator("#wing-tooltip")).to_contain_text("arrasto")
+
+    # O resultado é deste carro nesta pista: some quando um dos dois muda.
+    page.locator('[data-param="mass"]').fill("900")
+    expect(result).to_be_hidden()
+    choose(page, "#vehicle-select", "Kart")
+    expect(page.locator("#wing")).to_be_hidden()
+
+
 def test_editing_a_parameter_recalculates_and_explains_errors(page, errors):
     before = text(page, "#lap-time")
     mass = page.locator('[data-param="mass"]')

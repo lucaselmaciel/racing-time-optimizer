@@ -6,6 +6,9 @@ const state = {
   track: null,        // detalhe da pista (arrays densos)
   vehicles: [],
   vehicle: null,      // cópia editável dos parâmetros
+  wingBase: null,     // {cl_a, cd_a} do carro antes de uma asa ideal ser aplicada
+  wing: null,         // {key, laps}: resultado de /api/wing e o pedido a que ele responde
+  wingHover: null,    // índice da asa sob o mouse
   trajectories: [],
   trajectoryId: null,
   suggestedName: null, // nome proposto pela última otimização
@@ -68,6 +71,7 @@ const postJSON = (path, body, method = "POST") =>
 const trackCanvas = document.getElementById("track-canvas");
 const speedCanvas = document.getElementById("speed-canvas");
 const deltaCanvas = document.getElementById("delta-canvas");
+const wingCanvas = document.getElementById("wing-canvas");
 const tooltip = document.getElementById("chart-tooltip");
 const sectorButtons = [...document.querySelectorAll("#sectors button")];
 let view = { scale: 1, ox: 0, oy: 0, fitScale: 1 };
@@ -319,13 +323,10 @@ function drawTrack() {
 // ---------- Render: gráficos ----------
 const CHART_PAD = { left: 44, right: 10, top: 8, bottom: 22 };
 
-// Moldura comum: grade horizontal, rótulos e o eixo x em posição na pista, para os dois
-// gráficos ficarem alinhados. Devolve as escalas X(station) e Y(valor).
-function drawChartFrame(ctx, w, h, { min, max, step, format }) {
+// Grade horizontal com rótulos. Devolve a escala Y(valor).
+function drawValueAxis(ctx, w, h, { min, max, step, format }) {
   const { left, right, top, bottom } = CHART_PAD;
-  const plotW = w - left - right, plotH = h - top - bottom;
-  const X = (station) => left + (station / state.track.length) * plotW;
-  const Y = (value) => top + ((max - value) / (max - min)) * plotH;
+  const Y = (value) => top + ((max - value) / (max - min)) * (h - top - bottom);
 
   ctx.font = "11px system-ui, sans-serif";
   ctx.lineWidth = 1;
@@ -340,6 +341,15 @@ function drawChartFrame(ctx, w, h, { min, max, step, format }) {
     ctx.fillStyle = COLOR_MUTED;
     ctx.fillText(format(k * step), left - 6, y + 4);
   }
+  return Y;
+}
+
+// Moldura comum: os valores e o eixo x em posição na pista, para os dois gráficos ficarem
+// alinhados. Devolve as escalas X(station) e Y(valor).
+function drawChartFrame(ctx, w, h, values) {
+  const { left, right, bottom } = CHART_PAD;
+  const Y = drawValueAxis(ctx, w, h, values);
+  const X = (station) => left + (station / state.track.length) * (w - left - right);
   for (let g = 0; g <= 4; g++) {
     const station = (state.track.length / 4) * g;
     ctx.textAlign = g === 4 ? "right" : "center";
@@ -563,6 +573,113 @@ function showGains(gains) {
   $("gains-note").textContent = rest.length ? `Mudam a volta em menos de ${SMALL_GAIN} s: ${rest.join(", ")}.` : "";
 }
 
+// ---------- Asa ideal ----------
+// As asas são contadas a partir da que o carro tinha, e não da que foi posta aqui: senão, a
+// ideal seria outra a cada clique.
+const wingRequest = () => ({ track_id: state.track.id, vehicle: { ...state.vehicle, ...state.wingBase } });
+
+const fastestWing = () => state.wing.laps.reduce((a, b) => (b.lap_time < a.lap_time ? b : a));
+
+// A asa que está no carro: a de base, ou uma da curva.
+function currentWing() {
+  const gap = (lap) => Math.abs(lap.cl_a - state.vehicle.cl_a);
+  return state.wing.laps.reduce((a, b) => (gap(b) < gap(a) ? b : a));
+}
+
+async function testWings() {
+  const request = wingRequest(), key = JSON.stringify(request);
+  $("test-wings").disabled = true;
+  $("test-wings").textContent = "Testando…";
+  try {
+    state.wing = { key, laps: await postJSON("/api/wing", request) };
+    const same = key === JSON.stringify(wingRequest());
+    setStatus(same ? "asas testadas" : "o carro ou a pista mudou durante o teste das asas: teste de novo", !same);
+  } catch (err) {
+    setStatus(err.message, true);
+  } finally {
+    $("test-wings").disabled = false;
+    $("test-wings").textContent = "Testar asas";
+    showWing();
+  }
+}
+
+function wingSummary(best, current) {
+  const gain = current.lap_time - best.lap_time;
+  if (gain < SMALL_GAIN) return "A asa do carro já é a ideal para esta pista.";
+  const { laps } = state.wing, change = 100 * (best.cl_a / current.cl_a - 1);
+  const size = `${Math.abs(change).toFixed(0)}% ${change > 0 ? "mais" : "menos"} downforce`;
+  const numbers = `Cl·A ${best.cl_a.toFixed(2)} e Cd·A ${best.cd_a.toFixed(2)} m²`;
+  // Na ponta da curva, a ideal pode estar além do que foi testado.
+  if (best === laps[0] || best === laps[laps.length - 1]) {
+    return `A ${change > 0 ? "maior" : "menor"} asa testada foi a mais rápida, por ${gain.toFixed(2)} s: ${size} (${numbers}).`;
+  }
+  return `A ideal tem ${size} (${numbers}) e vale ${gain.toFixed(2)} s na volta.`;
+}
+
+// O resultado só vale para a pista e o carro do teste: qualquer outra mudança o esconde.
+function showWing() {
+  $("wing").hidden = !state.track || !state.vehicle || !(state.vehicle.cl_a > 0);
+  const valid = Boolean(state.wing) && !$("wing").hidden && state.wing.key === JSON.stringify(wingRequest());
+  $("wing-result").hidden = !valid;
+  $("wing-intro").hidden = valid;
+  if (!valid) return;
+  const best = fastestWing(), current = currentWing();
+  $("wing-summary").textContent = wingSummary(best, current);
+  $("use-wing").hidden = current.lap_time - best.lap_time < SMALL_GAIN;
+  drawWingChart(best, current);
+}
+
+function drawWingChart(best, current) {
+  const { ctx, w, h } = setupCanvas(wingCanvas);
+  ctx.clearRect(0, 0, w, h);
+  const { laps } = state.wing;
+  const slowest = Math.max(...laps.map((lap) => lap.lap_time)), fastest = best.lap_time;
+  const step = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10].find((s) => (slowest - fastest) / s <= 3) || 20;
+  // Uma faixa livre embaixo da curva, para o rótulo da ideal.
+  const min = Math.floor(fastest / step - 0.35) * step, max = Math.ceil(slowest / step) * step;
+  const Y = drawValueAxis(ctx, w, h, { min, max, step, format: (t) => formatLapTime(t).slice(0, step < 0.1 ? undefined : -1) });
+  const first = laps[0].cl_a, last = laps[laps.length - 1].cl_a;
+  const X = (clA) => CHART_PAD.left + ((clA - first) / (last - first)) * (w - CHART_PAD.left - CHART_PAD.right);
+
+  const tick = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5].find((s) => (last - first) / s <= 8) || 1;
+  // Centrado no ponto, mas sem sair do gráfico.
+  const label = (name, x, y) => {
+    const room = ctx.measureText(name).width / 2;
+    ctx.fillText(name, Math.min(Math.max(x, CHART_PAD.left + room), w - room), y);
+  };
+  ctx.textAlign = "center";
+  for (let k = Math.ceil(first / tick); k * tick <= last; k++) {
+    label((k * tick).toFixed(tick < 0.01 ? 3 : tick < 0.1 ? 2 : 1), X(k * tick), h - 6);
+  }
+  strokeSeries(ctx, laps.map((lap) => X(lap.cl_a)), laps.map((lap) => Y(lap.lap_time)), COLOR_V);
+
+  const mark = (lap, color, name, dy) => {
+    const x = X(lap.cl_a), y = Y(lap.lap_time);
+    drawDot(ctx, x, y, color);
+    ctx.fillStyle = COLOR_TEXT;
+    label(name, x, y + dy);
+  };
+  ctx.font = "600 12px system-ui, sans-serif";
+  if (state.wingHover !== null) drawCrosshair(ctx, X(laps[state.wingHover].cl_a), h);
+  if (current !== best) mark(current, "#ffffff", "no carro", -12);
+  mark(best, COLOR_V, current === best ? "ideal, no carro" : "ideal", 20);
+}
+
+function onWingMove(e) {
+  const rect = wingCanvas.getBoundingClientRect(), { laps } = state.wing;
+  const frac = (e.clientX - rect.left - CHART_PAD.left) / (rect.width - CHART_PAD.left - CHART_PAD.right);
+  const inside = frac >= 0 && frac <= 1;
+  state.wingHover = inside ? Math.round(frac * (laps.length - 1)) : null;
+  $("wing-tooltip").hidden = !inside;
+  if (inside) {
+    const lap = laps[state.wingHover], gap = lap.lap_time - currentWing().lap_time;
+    $("wing-tooltip").innerHTML = `<b>${formatLapTime(lap.lap_time)}</b> (${formatDelta(gap, 2)} s)<br>` +
+      `downforce <b>${lap.cl_a.toFixed(2)}</b> m² · arrasto <b>${lap.cd_a.toFixed(2)}</b> m²`;
+    placeTooltip($("wing-tooltip"), e);
+  }
+  showWing();
+}
+
 // ---------- Comparação ----------
 // Recalcula a volta de referência só quando o veículo muda: as duas usam sempre o mesmo.
 async function updateReference() {
@@ -705,6 +822,7 @@ function render() {
   showSectors();
   drawSpeedChart();
   drawDeltaChart();
+  showWing();
   updateDriveView();
   $("stat-points").textContent = String(state.controlPoints.length);
   $("stat-altitude").textContent = state.track ? `${state.track.altitude.toFixed(0)} m` : "—";
@@ -727,6 +845,12 @@ function render() {
   }
 }
 
+function pickVehicle(vehicle) {
+  state.vehicle = { ...vehicle };
+  state.wingBase = { cl_a: vehicle.cl_a, cd_a: vehicle.cd_a };
+  vehicleToForm();
+}
+
 // Veículo: linhas do formulário ↔ objeto (com conversões kW / km/h).
 function vehicleToForm() {
   const v = state.vehicle;
@@ -747,6 +871,7 @@ function vehicleToForm() {
 
 function formToVehicle() {
   const get = (p) => parseFloat(document.querySelector(`[data-param="${p}"]`).value) || 0;
+  const { cl_a: clA, cd_a: cdA } = state.vehicle || {};
   state.vehicle = {
     ...state.vehicle,
     mass: get("mass"),
@@ -763,6 +888,9 @@ function formToVehicle() {
     width: get("width"),
     kerb_use: get("kerb_use"),
   };
+  // Um arrasto ou um downforce digitado é outra asa de partida.
+  const { cl_a, cd_a } = state.vehicle;
+  if (cl_a !== clA || cd_a !== cdA) state.wingBase = { cl_a, cd_a };
 }
 
 // ---------- Visão do carro ----------
@@ -882,10 +1010,7 @@ async function init() {
     const vehicleSel = $("vehicle-select");
     state.vehicles.forEach((v) => vehicleSel.add(new Option(v.name, String(v.id))));
 
-    if (state.vehicles.length > 0) {
-      state.vehicle = { ...state.vehicles[0] };
-      vehicleToForm();
-    }
+    if (state.vehicles.length > 0) pickVehicle(state.vehicles[0]);
     if (state.tracks.length > 0) {
       await loadTrack(state.tracks[0].id);
     } else {
@@ -1005,6 +1130,14 @@ function chartFraction(e) {
   return (e.clientX - rect.left - CHART_PAD.left) / (rect.width - CHART_PAD.left - CHART_PAD.right);
 }
 
+// Ao lado do mouse; perto da borda direita, do outro lado dele.
+function placeTooltip(element, e) {
+  const panel = element.closest(".chart-panel").getBoundingClientRect();
+  const x = e.clientX - panel.left, room = panel.width - x;
+  element.style.left = (room < element.offsetWidth + 24 ? x - element.offsetWidth - 12 : x + 16) + "px";
+  element.style.top = (e.clientY - panel.top + 12) + "px";
+}
+
 function onChartMove(e) {
   const lap = state.lap, cmp = state.comparison;
   if (!lap) return;
@@ -1023,11 +1156,7 @@ function onChartMove(e) {
     : `<i class="swatch swatch-v"></i> ${speed(lap.v[i])} velocidade<br>` +
       `<i class="swatch swatch-grip"></i> ${speed(Math.min(lap.v_grip[i], 999 / 3.6))} limite de grip`);
   tooltip.hidden = false;
-  // Perto da borda direita, o tooltip vai para o outro lado do cursor.
-  const panel = tooltip.parentElement.getBoundingClientRect();
-  const x = e.clientX - panel.left, room = panel.width - x;
-  tooltip.style.left = (room < tooltip.offsetWidth + 24 ? x - tooltip.offsetWidth - 12 : x + 16) + "px";
-  tooltip.style.top = (e.clientY - panel.top + 12) + "px";
+  placeTooltip(tooltip, e);
   setChartHover(i);
 }
 
@@ -1039,6 +1168,13 @@ for (const canvas of [speedCanvas, deltaCanvas]) {
     if (driveView && state.lap && frac >= 0 && frac <= 1) driveView.seek(frac * state.track.length);
   });
 }
+
+wingCanvas.addEventListener("mousemove", onWingMove);
+wingCanvas.addEventListener("mouseleave", () => {
+  state.wingHover = null;
+  $("wing-tooltip").hidden = true;
+  showWing();
+});
 
 sectorButtons.forEach((button, i) => {
   button.addEventListener("click", () => driveView.seek(sectorSpans(state.track)[i][0]));
@@ -1054,8 +1190,7 @@ $("track-select").addEventListener("change", (e) => loadTrack(parseInt(e.target.
 $("vehicle-select").addEventListener("change", (e) => {
   const v = state.vehicles.find((v) => v.id === parseInt(e.target.value));
   if (v) {
-    state.vehicle = { ...v };
-    vehicleToForm();
+    pickVehicle(v);
     recompute();
   }
 });
@@ -1096,7 +1231,8 @@ function startNewTrajectory(name) {
   $("trajectory-select").value = "";
 }
 
-$("optimize").addEventListener("click", async () => {
+// `done` e `against`: o que dizer no fim, e com o que a volta nova é comparada.
+async function optimizeLine(done, against) {
   if (!state.track || !state.vehicle) return;
   const btn = $("optimize");
   btn.disabled = true;
@@ -1118,9 +1254,9 @@ $("optimize").addEventListener("click", async () => {
     startNewTrajectory(`${state.track.name} — ${state.vehicle.name}`);
     await updateReference();
     if (before) {
-      setStatus(`traçado otimizado: ${formatLapTime(res.lap.lap_time)} (${formatDelta(res.lap.lap_time - before.lapTime, 2)} s vs linha anterior)`);
+      setStatus(`${done}: ${formatLapTime(res.lap.lap_time)} (${formatDelta(res.lap.lap_time - before.lapTime, 2)} s vs ${against})`);
     } else {
-      setStatus(`traçado otimizado: ${formatLapTime(res.lap.lap_time)}`);
+      setStatus(`${done}: ${formatLapTime(res.lap.lap_time)}`);
     }
   } catch (err) {
     setStatus(err.message, true);
@@ -1129,6 +1265,17 @@ $("optimize").addEventListener("click", async () => {
     render();
     updateGains();
   }
+}
+
+$("optimize").addEventListener("click", () => optimizeLine("traçado otimizado", "linha anterior"));
+
+$("test-wings").addEventListener("click", testWings);
+
+$("use-wing").addEventListener("click", () => {
+  const { cl_a, cd_a } = fastestWing();
+  Object.assign(state.vehicle, { cl_a, cd_a });
+  vehicleToForm();
+  optimizeLine("asa ideal no carro", "asa e linha anteriores");
 });
 
 // Recarrega a lista e volta para o traçado `id`, mantendo os pontos que estão na tela.

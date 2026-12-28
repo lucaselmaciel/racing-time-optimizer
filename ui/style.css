@@ -222,6 +222,10 @@ main {
 .gains li b { text-align: right; }
 .gains .bar { height: 8px; border-radius: 0 4px 4px 0; background: var(--series-v); }
 
+.wing { margin-top: 14px; }
+.wing-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 10px; font-size: 13px; }
+#wing-canvas { width: 100%; height: 170px; display: block; }
+
 .tooltip {
   position: absolute;
   pointer-events: none;
