@@ -3,7 +3,7 @@
 
 PY = .venv/Scripts/python
 
-.PHONY: help install db-up db-down seed run dev test clean
+.PHONY: help install db-up db-down seed run dev test test-db test-ui clean
 
 help: ## Lista os alvos disponíveis
 	@echo Alvos disponiveis:
@@ -14,6 +14,8 @@ help: ## Lista os alvos disponíveis
 	@echo   make run       - inicia o servidor em http://localhost:8000
 	@echo   make dev       - db-up + seed + run (setup completo para testar a interface)
 	@echo   make test      - roda a suite de testes
+	@echo   make test-db   - db-up + suite com os testes de banco
+	@echo   make test-ui   - roda os testes da tela (precisa do Node)
 	@echo   make clean     - remove o venv e caches
 
 install: ## Cria o venv e instala dependências
@@ -36,6 +38,12 @@ dev: db-up seed run ## Sobe tudo para testar via interface
 
 test: ## Suite de testes do engine
 	$(PY) -m pytest -q
+
+test-db: db-up ## Suite completa, com os testes que precisam do Postgres
+	$(PY) -m pytest -q --postgres
+
+test-ui: ## Testes da tela
+	node --test "tests/ui/*.test.js"
 
 # Alvo pensado para o cmd.exe (shell padrão do make no Windows).
 clean: ## Remove venv e caches

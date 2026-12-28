@@ -4,6 +4,10 @@ import pytest
 from engine import build_track
 
 
+def pytest_addoption(parser):
+    parser.addoption("--postgres", action="store_true", help="roda também os testes que precisam de um Postgres")
+
+
 @pytest.fixture
 def circle_track():
     theta = np.linspace(0.0, 2.0 * np.pi, 200, endpoint=False)
