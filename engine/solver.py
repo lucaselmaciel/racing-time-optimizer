@@ -8,11 +8,6 @@ import numpy as np
 from engine.geometry import Raceline
 from engine.vehicle import G, Vehicle
 
-# Quem limita a velocidade em cada amostra.
-LIMITED_BY_GRIP = 0
-LIMITED_BY_ACCEL = 1
-LIMITED_BY_BRAKE = 2
-
 
 @dataclass
 class LapResult:
@@ -32,18 +27,20 @@ class SpeedProfile:
     segment_time: np.ndarray
     v: np.ndarray
     v_grip: np.ndarray
-    limited_by: np.ndarray
 
 
 def _grip_speed(vehicle: Vehicle, kappa: np.ndarray) -> np.ndarray:
+    # Sem este teto, uma volta sem nenhuma curva limitante seria feita acima da velocidade
+    # que o motor sustenta: o laço só acelera a partir de um ponto mais lento.
+    top_speed = vehicle.top_speed
     abs_k = np.abs(kappa)
     mask = abs_k > 1e-9
-    v = np.full_like(abs_k, vehicle.v_max)
-    v[mask] = np.minimum(np.sqrt(vehicle.a_lat_max / abs_k[mask]), vehicle.v_max)
+    v = np.full_like(abs_k, top_speed)
+    v[mask] = np.minimum(np.sqrt(vehicle.a_lat_max / abs_k[mask]), top_speed)
     if vehicle.cl_a > 0.0:
         for _ in range(20):
             v[mask] = np.minimum(
-                np.sqrt(vehicle.a_lat_at(v[mask]) / abs_k[mask]), vehicle.v_max
+                np.sqrt(vehicle.a_lat_at(v[mask]) / abs_k[mask]), top_speed
             )
     return v
 
@@ -59,7 +56,6 @@ def speed_profile(vehicle: Vehicle, kappa: np.ndarray, ds: np.ndarray) -> SpeedP
     k = np.abs(kappa).tolist()
     step = ds.tolist()
     n = len(v)
-    limited_by = [LIMITED_BY_GRIP] * n
 
     a_accel, a_brake, a_lat = vehicle.a_accel_max, vehicle.a_brake_max, vehicle.a_lat_max
     brake_cap = inf if vehicle.a_brake_cap is None else vehicle.a_brake_cap
@@ -86,7 +82,6 @@ def speed_profile(vehicle: Vehicle, kappa: np.ndarray, ds: np.ndarray) -> SpeedP
                 reach = sqrt(v2 + 2.0 * a * step[i])
             if reach < v[j]:
                 v[j] = reach
-                limited_by[j] = LIMITED_BY_ACCEL
 
     for _ in range(2):
         for i in range(n - 1, -1, -1):
@@ -101,7 +96,6 @@ def speed_profile(vehicle: Vehicle, kappa: np.ndarray, ds: np.ndarray) -> SpeedP
             reach2 = v2 + 2.0 * a * step[i]
             if 0.0 <= reach2 < v[i] * v[i]:
                 v[i] = sqrt(reach2)
-                limited_by[i] = LIMITED_BY_BRAKE
 
     speeds = np.array(v)
     v_avg = np.maximum(0.5 * (speeds + np.roll(speeds, -1)), 1e-3)
@@ -111,7 +105,6 @@ def speed_profile(vehicle: Vehicle, kappa: np.ndarray, ds: np.ndarray) -> SpeedP
         segment_time=segment_time,
         v=speeds,
         v_grip=v_grip,
-        limited_by=np.array(limited_by),
     )
 
 

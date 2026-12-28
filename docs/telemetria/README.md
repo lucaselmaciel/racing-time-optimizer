@@ -5,12 +5,12 @@ otimizado para ele. Conclusões de 27/12/2026; os números completos estão em [
 
 ## Conclusões
 
-1. **A "Fórmula (alto grip)" é 5,2% mais lenta que a pole, em média.** Os parâmetros dela são aproximados. O principal
-   motivo é o grip em curva, que cresce pouco com a velocidade: acima de 200 km/h ela perde 19% nas curvas.
-2. **A "Fórmula 1 2025", calibrada com essas voltas, erra 1,9% em média**, para mais ou para menos. Numa pista que ficou
-   de fora do ajuste, o erro médio é de 2,2% ([calibracao.md](calibracao.md)).
-3. **O que sobra depende da pista.** O modelo é lento em Montreal (+4,5%) e Spielberg (+4,2%) e rápido em Sakhir
-   (−2,0%) e Interlagos (−1,9%). Zebras, asfalto e relevo são os suspeitos, mas nenhum foi medido.
+1. **A "Fórmula (alto grip)" é 4,7% mais lenta que a pole, em média.** Os parâmetros dela são aproximados. O principal
+   motivo é o grip em curva: ela perde de 10% a 18% nas curvas, em todas as faixas de velocidade.
+2. **A "Fórmula 1 2025", calibrada com essas voltas, erra 2,0% em média**, para mais ou para menos. Numa pista que ficou
+   de fora do ajuste, o erro médio é de 2,4%.
+3. **O que sobra depende da pista.** O modelo é lento em Montreal (+4,0%) e Spielberg (+3,0%) e rápido em Sakhir
+   (−2,7%) e Interlagos (−2,3%). Zebras, asfalto e relevo são os suspeitos, mas nenhum foi medido.
 4. **A freada real tem um teto.** Acima de uns 220 km/h ela para de crescer, perto de 45 m/s² com o arrasto. Por isso o
    modelo ganhou o parâmetro opcional "teto de freada", que só a "Fórmula 1 2025" usa.
 
@@ -33,6 +33,9 @@ otimizado para ele. Conclusões de 27/12/2026; os números completos estão em [
   uma volta de classificação, com os trechos de DRS incluídos. Deixá-los de fora piorava o erro fora do ajuste.
 - **Tração e freada:** pelo que o carro entrega no limite em cada faixa de velocidade.
 - São valores efetivos, que fazem o modelo andar como o carro, e não a ficha técnica dele.
+- **O otimizador mudou depois da calibração.** Os parâmetros em uso e o [calibracao.md](calibracao.md) são de antes.
+  Refeita com o otimizador atual, ela daria mais grip em baixa velocidade (18,8 em vez de 17,65 m/s²) e menos downforce
+  (Cl·A de 4,08 em vez de 4,82 m²), com o mesmo erro médio de 2,0%. Como não havia ganho, o veículo ficou como estava.
 
 ## Limites
 
@@ -40,8 +43,8 @@ otimizado para ele. Conclusões de 27/12/2026; os números completos estão em [
   desnível. O efeito disso no tempo não foi medido.
 - O grip real varia com o asfalto, a temperatura e o pneu, e um único veículo não acerta todas as pistas.
 - O grip real é estimado supondo que o piloto usa o mesmo raio de curva do modelo.
-- O otimizador para num ótimo local. Só de arredondar os parâmetros, o tempo em Suzuka mudou 0,8%: diferenças
-  menores que isso, numa pista isolada, não dizem nada sobre o veículo.
+- Dois ajustes bem diferentes de grip e downforce dão o mesmo erro no tempo de volta, então as voltas não definem bem
+  esses dois valores separados.
 - São 11 voltas, uma por pista e de uma só temporada.
 
 ## Como refazer

@@ -10,28 +10,28 @@ Volta da pole de 2025 contra dois veículos do projeto, cada um no traçado otim
 
 | Pista | Pole (s) | Alto grip (s) | Diferença | F1 2025 (s) | Diferença |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Austin | 92,51 | 96,34 | +4,1% | 92,95 | +0,5% |
-| Budapest | 75,37 | 80,67 | +7,0% | 76,90 | +2,0% |
-| Mexico City | 75,59 | 77,99 | +3,2% | 75,84 | +0,3% |
-| Montreal | 70,90 | 75,63 | +6,7% | 74,12 | +4,5% |
-| Monza | 78,79 | 84,64 | +7,4% | 80,19 | +1,8% |
-| Sakhir | 89,84 | 91,12 | +1,4% | 88,04 | −2,0% |
-| Sao Paulo | 69,51 | 71,43 | +2,8% | 68,20 | −1,9% |
-| Silverstone | 84,89 | 89,27 | +5,2% | 83,72 | −1,4% |
-| Spa | 100,56 | 107,50 | +6,9% | 102,13 | +1,6% |
-| Spielberg | 63,97 | 69,15 | +8,1% | 66,68 | +4,2% |
-| Suzuka | 86,98 | 91,26 | +4,9% | 87,17 | +0,2% |
-| **Média** |  |  | +5,2% |  | +0,9% |
-| **Erro médio, sem sinal** |  |  | 5,2% |  | 1,9% |
+| Austin | 92,51 | 95,25 | +3,0% | 91,43 | −1,2% |
+| Budapest | 75,37 | 80,39 | +6,7% | 76,35 | +1,3% |
+| Mexico City | 75,59 | 77,46 | +2,5% | 74,19 | −1,9% |
+| Montreal | 70,90 | 75,31 | +6,2% | 73,74 | +4,0% |
+| Monza | 78,79 | 84,38 | +7,1% | 79,85 | +1,3% |
+| Sakhir | 89,84 | 90,26 | +0,5% | 87,39 | −2,7% |
+| Sao Paulo | 69,51 | 71,23 | +2,5% | 67,91 | −2,3% |
+| Silverstone | 84,89 | 88,57 | +4,3% | 83,13 | −2,1% |
+| Spa | 100,56 | 106,92 | +6,3% | 101,61 | +1,0% |
+| Spielberg | 63,97 | 68,99 | +7,8% | 65,90 | +3,0% |
+| Suzuka | 86,98 | 90,72 | +4,3% | 85,62 | −1,6% |
+| **Média** |  |  | +4,7% |  | −0,1% |
+| **Erro médio, sem sinal** |  |  | 4,7% |  | 2,0% |
 
 ## Velocidade nas curvas
 
 | Curvas | Quantidade | Alto grip | F1 2025 | Grip real estimado | Grip da F1 2025 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Lentas (até 100 km/h) | 22 | −3,1% | +4,0% | 19,9 | 20,9 |
-| Médias (100–150 km/h) | 27 | −12,7% | −1,4% | 25,4 | 25,1 |
-| Rápidas (150–200 km/h) | 15 | −15,3% | −2,5% | 36,5 | 33,8 |
-| Muito rápidas (acima de 200 km/h) | 9 | −18,9% | +6,2% | 40,7 | 41,5 |
+| Lentas (até 100 km/h) | 22 | −10,2% | +0,4% | 21,1 | 20,9 |
+| Médias (100–150 km/h) | 27 | −14,0% | −2,8% | 25,8 | 25,1 |
+| Rápidas (150–200 km/h) | 15 | −17,5% | −2,8% | 35,3 | 33,8 |
+| Muito rápidas (acima de 200 km/h) | 9 | −14,9% | +7,6% | 39,4 | 41,5 |
 
 Mediana de cada grupo. O grip real é estimado pela velocidade mínima, supondo o mesmo raio de curva do modelo.
 

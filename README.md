@@ -40,7 +40,7 @@ Configuração via `.env` (copie de `.env.example`):
 - **Clique** na pista cria um ponto de controle (mínimo 3 para calcular).
 - **Arraste** um ponto para ajustar o traçado — o tempo de volta recalcula em tempo real.
 - **Duplo clique** remove o ponto.
-- **Otimizar traçado** busca o menor tempo de volta **para o veículo selecionado**, com os parâmetros que estiverem no painel, e substitui os pontos pelo traçado encontrado (até 96 pontos, editáveis, concentrados onde a linha mais precisa deles). A linha anterior vira a referência da comparação. Ao trocar de veículo, otimize de novo: a melhor linha de um carro pode ser segundos pior para outro.
+- **Otimizar traçado** busca o menor tempo de volta **para o veículo selecionado**, com os parâmetros que estiverem no painel, e substitui os pontos pelo traçado encontrado (até 96 pontos, editáveis, concentrados onde a linha mais precisa deles). Leva cerca de meio segundo. A linha anterior vira a referência da comparação. Ao trocar de veículo, otimize de novo: a melhor linha de um carro pode ser segundos pior para outro.
 - O painel lateral permite trocar pista/veículo, editar os parâmetros do carro (recálculo reativo, sem persistir) e salvar traçados nomeados no banco. O campo **Cl·A** controla o downforce: o grip cresce com a velocidade (GGV). O **teto de freada** é opcional e limita a freada em alta velocidade.
 - **Salvar** segue o nome digitado: nome novo cria outro traçado, e nome já usado na pista pede confirmação antes de substituir. Depois de otimizar, o nome sugerido é "pista — veículo", para cada carro ter o seu.
 - **Renomear** troca o nome do traçado selecionado pelo que estiver digitado, sem salvar os pontos em edição. **Excluir** apaga o traçado selecionado, com confirmação.
@@ -57,7 +57,7 @@ Configuração via `.env` (copie de `.env.example`):
 ## Validação com telemetria
 
 O modelo foi comparado com as voltas da pole de F1 de 2025 em 11 pistas. A "Fórmula 1 2025",
-calibrada com elas, erra 1,9% no tempo de volta, em média, e 2,2% em pistas fora do ajuste. Os outros veículos têm
+calibrada com elas, erra 2,0% no tempo de volta, em média, e 2,4% em pistas fora do ajuste. Os outros veículos têm
 parâmetros aproximados. Conclusões e método em [docs/telemetria](docs/telemetria/README.md).
 
 ## Pistas e veículos
