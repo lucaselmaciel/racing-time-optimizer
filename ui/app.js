@@ -476,6 +476,8 @@ function showSectors() {
   const widths = [spans[0][0], ...spans.map(([start, end]) => end - start), track.length - spans[2][1]];
   $("sectors").style.margin = `0 ${CHART_PAD.right}px 0 ${CHART_PAD.left}px`;
   $("sectors").style.gridTemplateColumns = widths.map((width) => `minmax(0, ${width}fr)`).join(" ");
+  // O rótulo da ponta só aparece inteiro quando ela é larga, como na Cidade do México.
+  $("sector-rest").hidden = widths[4] < 0.03 * track.length;
   $("sectors").title = (official
     ? `Setores oficiais da F1, com o tempo da pole de ${official.season}. A posição das divisas tem erro de uns 10 m.`
     : "Os setores dividem a pista em três partes parecidas, sem cortar curvas. Não são os oficiais."
@@ -648,6 +650,8 @@ function render() {
   $("stat-points").textContent = String(state.controlPoints.length);
   $("stat-altitude").textContent = state.track ? `${state.track.altitude.toFixed(0)} m` : "—";
   $("stat-air").textContent = state.track ? `${formatDelta(100 * (state.track.air_ratio - 1), 0)}%` : "—";
+  const grip = state.track && state.track.grip;
+  $("stat-grip").textContent = !state.track ? "—" : grip === null ? "não medida" : `${formatDelta(100 * (grip - 1), 0)}%`;
   // Renomear e excluir só valem para um traçado salvo.
   $("rename-trajectory").disabled = $("delete-trajectory").disabled = state.trajectoryId === null;
   if (state.lap) {

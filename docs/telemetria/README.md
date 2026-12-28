@@ -20,6 +20,9 @@ otimizado para ele. Conclusões de 28/12/2026; os números completos estão em [
 6. **O relevo não parece ser a causa principal do que sobra.** Nos 33 setores, o erro quase não acompanha a subida ou a
    descida (correlação de −0,13, já sem o erro médio de cada pista). A conta usa só o desnível entre o começo e o fim do
    setor.
+7. **O que sobra é da pista, e se repete de um ano para o outro.** Por isso cada uma ganhou uma aderência, ajustada só com a
+   pole de 2025. Ela derruba o erro na volta de 1,9% para 0,6% nas poles de 2024, e de 2,1% para 1,0% nas de 2023, que não
+   entram no ajuste. Os números estão em [aderencia.md](aderencia.md).
 
 ![Velocidade mínima em cada curva, real e modelo](curvas.svg)
 
@@ -63,6 +66,20 @@ oferecê-la em "Comparar com".
 - **As voltas ficam fora do Git.** A OpenF1 libera os dados para uso pessoal e não comercial, mas não é dona deles e não
   dá permissão explícita para republicá-los.
 
+## Aderência de cada pista
+
+É um número por pista, que multiplica o grip em curva, freada e tração. `validation/grip.py` acha o valor com que a
+"Fórmula 1 2025" repete a pole de 2025, e a aplicação o usa para todos os veículos.
+
+- **É uma correção medida, não uma causa.** Ela junta o asfalto com tudo o mais que é próprio da pista, como erros do mapa,
+  zebras e a asa que as equipes escolhem.
+- **O pneu não explica a diferença.** O composto usado em cada pole tem alguma relação com o grip da pista, mas cada degrau
+  teria de valer quase 2 s por volta, e a diferença real é de décimos. A temperatura da pista e a época do ano também não
+  explicam.
+- **Só foi conferida com carros de F1.** Para os outros veículos, é uma suposição.
+- **A pole de Spa em 2023 é a que mais destoa** (−3,9%). A classificação começou com chuva e a pista ainda secava; ela ficou
+  na conta porque não choveu na meia hora anterior à volta.
+
 ## Como a "Fórmula 1 2025" foi calibrada
 
 - **Grip em curva:** pela velocidade mínima em cada uma das 73 curvas.
@@ -89,9 +106,11 @@ oferecê-la em "Comparar com".
   temperatura é a mesma em toda pista.
 - A potência não cai com a altitude. Isso vale para motores turbo, como o da F1; um motor aspirado perderia força.
 - As divisas dos setores têm erro de uns 10 m, o que desloca cerca de 0,15 s de um setor para o vizinho.
-- Nas retas mais longas, a pole para de ganhar velocidade antes do modelo: em Spa, perto de 313 km/h contra 336. O modelo
-  não tem DRS nem o fim da energia elétrica no meio da reta, que são as causas prováveis; nenhuma foi medida.
-- O grip real varia com o asfalto, a temperatura e o pneu, e um único veículo não acerta todas as pistas.
+- **O modelo não tem DRS.** Com a asa fechada, a pole para de ganhar velocidade antes dele: em Spa, perto de 315 km/h
+  contra 336. Abrir a asa corta uns 20% do arrasto, mas pôr isso no modelo não melhora o tempo de volta em pistas fora do
+  ajuste (1,78% para 1,84%). A energia elétrica não explica a diferença: a potência fica praticamente constante nos
+  primeiros 12 s de acelerador cravado.
+- O grip real varia com o asfalto, a temperatura e o pneu. Nas 14 pistas sem telemetria, a aderência fica na média.
 - O grip real é estimado supondo que o piloto usa o mesmo raio de curva do modelo.
 - Dois ajustes bem diferentes de grip e downforce dão o mesmo erro no tempo de volta, então as voltas não definem bem
   esses dois valores separados.
@@ -102,6 +121,7 @@ oferecê-la em "Comparar com".
 ```powershell
 .\.venv\Scripts\python -m validation.calibrate   # ajusta o veículo e gera calibracao.md (cerca de 1 minuto)
 .\.venv\Scripts\python -m validation.sectors     # localiza os setores oficiais (cerca de 10 segundos)
+.\.venv\Scripts\python -m validation.grip        # mede a aderência das pistas; depende do veículo em app/seed.py
 .\.venv\Scripts\python -m validation.report      # compara os veículos e gera resultados.md (cerca de 20 segundos)
 ```
 

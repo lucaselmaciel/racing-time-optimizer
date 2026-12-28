@@ -187,6 +187,8 @@ def test_opens_with_the_lap_and_the_car(page):
     assert len(page.locator("#drive-canvas").screenshot()) > 60_000
     assert len(page.locator("#track-canvas").screenshot()) > 10_000
     assert sum(sector_column(page, 2)) == hundredths(text(page, "#lap-time"))
+    # Em Monza a linha de chegada fica a poucos metros do início do mapa: o rótulo não caberia.
+    expect(page.locator("#sector-rest")).to_be_hidden()
 
 
 def test_optimizing_beats_the_line_before(page):
@@ -210,6 +212,9 @@ def test_changing_track_and_vehicle_changes_the_lap(page):
             seen.add(text(page, "#lap-time"))
     assert len(seen) == 6
     assert text(page, "#stat-altitude") == "189 m" and text(page, "#stat-air") == "−2%"
+    assert re.fullmatch(r"[−+]\d+%", text(page, "#stat-grip"))
+    choose(page, "#track-select", "Norisring")
+    assert text(page, "#stat-grip") == "não medida"
 
 
 def test_new_track_never_shows_the_lap_of_the_old_one(page):

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy.optimize import brentq
@@ -39,6 +39,17 @@ class Vehicle:
     kerb_use: float = 0.0
     # Densidade do ar na pista (kg/m³): ver `air_density`.
     air_density: float = RHO_AIR
+
+    def on_track(self, altitude: float, grip: float) -> Vehicle:
+        """O mesmo carro no ar e no asfalto de uma pista: `grip` multiplica os limites do pneu."""
+        return replace(
+            self,
+            air_density=air_density(altitude),
+            a_accel_max=self.a_accel_max * grip,
+            a_brake_max=self.a_brake_max * grip,
+            a_brake_cap=None if self.a_brake_cap is None else self.a_brake_cap * grip,
+            a_lat_max=self.a_lat_max * grip,
+        )
 
     @property
     def edge_margin(self) -> float:
