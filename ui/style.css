@@ -238,6 +238,23 @@ main {
 .wing-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 10px; font-size: 13px; }
 #wing-canvas { width: 100%; height: 170px; display: block; }
 
+.ranking { margin-top: 14px; }
+/* Estreita: numa linha muito larga, o nome fica longe do tempo. */
+.ranking table { width: 100%; max-width: 720px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ranking th { padding: 2px 8px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.ranking td { padding: 4px 8px; border-top: 1px solid var(--grid); }
+.ranking th, .ranking td { text-align: right; }
+.ranking th:nth-child(2), .ranking td:nth-child(2) { width: 100%; text-align: left; }
+.ranking td:first-child, .ranking .missing td { color: var(--muted); }
+.ranking th, .ranking td, .ranking small { white-space: nowrap; }
+.ranking td:nth-child(2) { white-space: normal; }
+.ranking tbody tr:not(.missing) { cursor: pointer; }
+.ranking tbody tr:not(.missing):hover { background: #242423; }
+.ranking tr.compared { box-shadow: inset 3px 0 var(--series-reference); }
+.ranking td button { padding: 0; border: 0; background: none; text-align: left; }
+.ranking td button:disabled { opacity: 1; color: var(--muted); }
+.ranking small { display: inline-block; margin-left: 6px; color: var(--muted); }
+
 .tooltip {
   position: absolute;
   pointer-events: none;

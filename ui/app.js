@@ -792,6 +792,72 @@ function onWingMove(e) {
   showWing();
 }
 
+// ---------- Tempos nesta pista ----------
+let ranking = null; // o último cálculo da tabela: {trackId, running, failed: chave do carro → erro}
+
+const savedLap = (vehicle) => state.carLaps.get(carKey(state.track.id, vehicle));
+
+async function computeRanking() {
+  const { track } = state;
+  const job = { trackId: track.id, running: true, failed: new Map() };
+  ranking = job;
+  showRanking();
+  // Um por vez, para a página continuar respondendo. Para se a pista mudar, e inclui um carro
+  // salvo no meio do caminho.
+  while (ranking === job && state.track.id === track.id) {
+    const next = state.vehicles.find((vehicle) => !savedLap(vehicle) && !job.failed.has(carKey(track.id, vehicle)));
+    if (!next) break;
+    try {
+      await bestLap(track, next);
+    } catch (err) {
+      job.failed.set(carKey(track.id, next), err.message);
+    }
+    showRanking();
+  }
+  job.running = false;
+  showRanking();
+}
+
+function rankingRow({ vehicle, lap }, position, leader) {
+  const { id, name } = vehicle, value = `car-${id}`;
+  const compared = state.reference && state.reference.value === value;
+  const tags = [id === state.vehicle.id && "no painel", compared && "em comparação"].filter(Boolean).join(", ");
+  const error = ranking.failed.get(carKey(state.track.id, vehicle));
+  const cells = lap
+    ? [position, formatLapTime(lap.lap_time), position === 1 ? "—" : `${formatDelta(lap.lap_time - leader, 2)} s`,
+      `${(Math.max(...lap.v) * 3.6).toFixed(0)} km/h`]
+    : ["", error ? "erro" : ranking.running ? "…" : "—", "", ""];
+  const [place, ...numbers] = cells;
+  return `<tr data-car="${value}" class="${lap ? "" : "missing"}${compared ? " compared" : ""}"${error ? ` title="${escapeHtml(error)}"` : ""}>` +
+    `<td>${place}</td><td><button${lap ? "" : " disabled"}>${escapeHtml(name)}</button>${tags && `<small>${tags}</small>`}</td>` +
+    `${numbers.map((text) => `<td>${text}</td>`).join("")}</tr>`;
+}
+
+function showRanking() {
+  $("ranking").hidden = !state.track || !state.vehicle;
+  if ($("ranking").hidden) return;
+  const shown = Boolean(ranking) && ranking.trackId === state.track.id;
+  $("ranking-result").hidden = !shown;
+  $("ranking-intro").hidden = shown;
+  const laps = state.vehicles.map((vehicle) => ({ vehicle, lap: savedLap(vehicle) }));
+  const done = laps.filter(({ lap }) => lap).sort((a, b) => a.lap.lap_time - b.lap.lap_time);
+  const button = $("compute-ranking"), running = shown && ranking.running;
+  button.disabled = running;
+  button.textContent = running
+    ? `Calculando ${Math.min(done.length + ranking.failed.size + 1, laps.length)} de ${laps.length}…` : "Calcular tempos";
+  // Completa, a tabela só precisa do botão de novo se um carro for salvo ou alterado.
+  button.hidden = shown && !running && done.length === laps.length;
+  if (!shown) return;
+  const rows = [...done, ...laps.filter(({ lap }) => !lap)]
+    .map((entry, i) => rankingRow(entry, i + 1, done.length ? done[0].lap.lap_time : 0)).join("");
+  // Só troca as linhas quando mudam: a página é redesenhada a cada movimento de um ponto.
+  if (rows === showRanking.rows) return;
+  showRanking.rows = rows;
+  const focused = document.activeElement.closest("#ranking-rows tr");
+  $("ranking-rows").innerHTML = rows;
+  if (focused) $("ranking-rows").querySelector(`[data-car="${focused.dataset.car}"] button`)?.focus();
+}
+
 // ---------- O que não está salvo ----------
 const PARAMS = [...Object.keys(GAIN_LABELS), "width", "kerb_use"];
 
@@ -910,6 +976,21 @@ function restoreLine({ line, reference }) {
 window.addEventListener("pagehide", saveScreen);
 
 // ---------- Comparação ----------
+const lapRequests = new Map(); // voltas de `bestLap` a caminho
+
+// A volta de um carro no melhor traçado para ele. A comparação e a tabela de tempos podem pedir
+// a mesma, até ao mesmo tempo: ela é calculada uma vez só.
+async function bestLap(track, vehicle) {
+  const key = carKey(track.id, vehicle);
+  if (state.carLaps.has(key)) return state.carLaps.get(key);
+  if (!lapRequests.has(key)) {
+    lapRequests.set(key, postJSON("/api/optimize", { track_id: track.id, vehicle })
+      .then(({ lap }) => { state.carLaps.set(key, lap); return lap; })
+      .finally(() => lapRequests.delete(key)));
+  }
+  return lapRequests.get(key);
+}
+
 // Calcula a volta de referência que falta. A de um traçado usa o veículo atual, e é refeita
 // quando ele muda; a de outro carro usa o melhor traçado para ele.
 async function updateReference() {
@@ -917,10 +998,8 @@ async function updateReference() {
   if (!ref || ref.value === "pole" || !state.track || !state.vehicle) return;
   if (ref.vehicle) {
     if (ref.lap) return;
-    const key = carKey(state.track.id, ref.vehicle);
     setStatus(`otimizando o traçado de "${ref.vehicle.name}" para comparar…`);
-    ref.lap = (await postJSON("/api/optimize", { track_id: state.track.id, vehicle: ref.vehicle })).lap;
-    state.carLaps.set(key, ref.lap);
+    ref.lap = await bestLap(state.track, ref.vehicle);
     return;
   }
   const vehicleKey = JSON.stringify(state.vehicle);
@@ -1100,6 +1179,7 @@ function render() {
   drawSpeedChart();
   drawDeltaChart();
   showWing();
+  showRanking();
   updateDriveView();
   $("stat-points").textContent = String(state.controlPoints.length);
   $("stat-altitude").textContent = state.track ? `${state.track.altitude.toFixed(0)} m` : "—";
@@ -1524,6 +1604,16 @@ $("vehicle-params").addEventListener("input", () => {
 
 $("reference-select").addEventListener("change", (e) => {
   selectReference(e.target.value);
+  recompute();
+});
+
+$("compute-ranking").addEventListener("click", computeRanking);
+
+$("ranking-rows").addEventListener("click", (e) => {
+  const row = e.target.closest("tr:not(.missing)");
+  if (!row) return;
+  selectReference(row.dataset.car);
+  $("reference-select").value = row.dataset.car;
   recompute();
 });
 

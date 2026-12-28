@@ -773,6 +773,105 @@ def test_a_saved_car_as_reference_follows_what_happens_to_it(page):
     assert page.locator("#reference-select").input_value() == ""
 
 
+def test_ranks_every_car_on_the_track(page):
+    page.on("dialog", lambda dialog: dialog.accept())
+    rows, button = page.locator("#ranking-rows tr"), page.locator("#compute-ranking")
+    cells = lambda column: page.locator(f"#ranking-rows td:nth-child({column})").all_inner_texts()
+    choose(page, "#track-select", "Norisring")
+    expect(page.locator("#ranking-result")).to_be_hidden()
+    requests = []
+    page.on("request", lambda request: "/api/optimize" in request.url and requests.append(request))
+    button.click()
+    expect(button).to_contain_text(re.compile(r"Calculando \d+ de 13"))
+    expect(rows).to_have_count(13)
+    expect(button).to_be_hidden(timeout=60_000)
+
+    # Em ordem, e com a diferença para o primeiro.
+    times = [hundredths(lap) for lap in cells(3)]
+    assert times == sorted(times) and cells(1) == [str(k) for k in range(1, 14)]
+    assert cells(4)[0] == "—" and all(abs(hundredths(gap) - (lap - times[0])) <= 1 for gap, lap in zip(cells(4)[1:], times[1:]))
+    assert "Kart" in cells(2)[-1] or "Hatch" in cells(2)[-1]
+    assert len(requests) == 13
+
+    # O tempo é o mesmo que o carro faz ao ser otimizado, e clicar nele o põe na comparação.
+    choose(page, "#vehicle-select", "IndyCar")
+    optimize(page)
+    row = rows.filter(has_text="IndyCar")
+    assert row.locator("td").nth(2).inner_text() == text(page, "#lap-time")
+    expect(row).to_contain_text("no painel")
+    second = rows.nth(1)
+    second.click()
+    expect(second).to_contain_text("em comparação")
+    expect(page.locator("#lap-delta")).to_contain_text("vs " + second.get_by_role("button").inner_text())
+    assert len(requests) == 14  # só a do IndyCar: a da comparação já estava pronta
+
+    # Um carro salvo depois entra na tabela; alterado, perde o tempo antigo.
+    page.locator('[data-param="mass"]').fill("500")
+    page.fill("#vehicle-name", "Indy leve")
+    page.click("#save-vehicle")
+    expect(rows).to_have_count(14)
+    mine = rows.filter(has_text="Indy leve")
+    expect(mine).to_contain_text("—")
+    button.click()
+    expect(button).to_be_hidden()
+    assert hundredths(mine.locator("td").nth(2).inner_text()) < hundredths(row.locator("td").nth(2).inner_text())
+    page.click("#delete-vehicle")
+    expect(rows).to_have_count(13)
+
+
+def test_a_lap_asked_twice_is_computed_once(page):
+    held = []
+    page.route("**/api/optimize", held.append)
+    asked = lambda: [route.request.post_data_json["vehicle"]["name"] for route in held]
+    page.locator("#compute-ranking").click()
+    page.wait_for_function("lapRequests.size === 1")
+    # A comparação quer o mesmo carro que a tabela está calculando.
+    name = page.evaluate("state.vehicles[0].name")
+    page.locator("#reference-select").select_option(label=name)
+    expect(page.locator("#status")).to_contain_text("otimizando o traçado de")
+    assert asked() == [name]
+    held[0].continue_()
+    expect(page.locator("#lap-delta")).to_contain_text(f"vs {name}")
+    page.wait_for_function("lapRequests.size === 1")
+    assert asked().count(name) == 1
+
+
+def test_ranking_stops_with_the_track_and_survives_an_error(page, errors):
+    rows, button = page.locator("#ranking-rows tr"), page.locator("#compute-ranking")
+    held = []
+    page.route("**/api/optimize", held.append)
+    button.click()
+    page.wait_for_function("lapRequests.size === 1")
+    choose(page, "#track-select", "Norisring")
+    expect(page.locator("#ranking-result")).to_be_hidden()
+    expect(button).to_be_enabled()
+    held[0].continue_()
+    page.wait_for_function("lapRequests.size === 0")
+    page.unroute("**/api/optimize")
+    assert len(held) == 1  # os outros 12 nem foram pedidos
+
+    # Um carro que o servidor recusa não impede os outros.
+    refused = []
+    def refuse_the_kart(route):
+        if "Kart" in route.request.post_data_json["vehicle"]["name"]:
+            refused.append(route)
+            route.fulfill(status=422, json={"detail": "carro impossível"})
+        else:
+            route.continue_()
+    page.route("**/api/optimize", refuse_the_kart)
+    button.click()
+    expect(button).to_have_text("Calcular tempos", timeout=60_000)
+    kart = rows.filter(has_text="Kart")
+    expect(kart).to_contain_text("erro")
+    expect(kart).to_have_attribute("title", "carro impossível")
+    assert page.locator("#ranking-rows tr:not(.missing)").count() == 12 and len(refused) == 1
+    page.unroute("**/api/optimize")
+    button.click()
+    expect(button).to_be_hidden()
+    expect(rows.locator("td:first-child").last).to_have_text("13")
+    errors.clear()
+
+
 def test_charts_and_sectors_move_the_car(page):
     clock = page.locator("#drive-time")
     expect(clock).to_have_text("0:00.00")
