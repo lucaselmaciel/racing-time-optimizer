@@ -23,6 +23,9 @@ otimizado para ele. Conclusões de 28/12/2026; os números completos estão em [
 7. **O que sobra é da pista, e se repete de um ano para o outro.** Por isso cada uma ganhou uma aderência, ajustada só com a
    pole de 2025. Ela derruba o erro na volta de 1,9% para 0,6% nas poles de 2024, e de 2,1% para 1,0% nas de 2023, que não
    entram no ajuste. Os números estão em [aderencia.md](aderencia.md).
+8. **O modelo sabe quais pistas pedem mais asa.** A ordem das asas ideais que ele calcula acompanha a do arrasto que as
+   equipes usaram em 2025 (correlação de 0,74) e a da nota de downforce da Pirelli (0,76). Os números estão em
+   [asa.md](asa.md).
 
 ![Velocidade mínima em cada curva, real e modelo](curvas.svg)
 
@@ -80,6 +83,27 @@ oferecê-la em "Comparar com".
 - **A pole de Spa em 2023 é a que mais destoa** (−3,9%). A classificação começou com chuva e a pista ainda secava; ela ficou
   na conta porque não choveu na meia hora anterior à volta.
 
+## A asa ideal de cada pista
+
+`engine/wing.py` supõe quanto arrasto custa cada asa, e a aplicação procura a que dá a melhor volta. `validation/wings.py`
+confere o resultado com o que as equipes fizeram.
+
+- **A medida do arrasto vem de dez voltas por pista**, a melhor de cada equipe na classificação. Com a volta da pole
+  sozinha ela erra mais: Montreal, por exemplo, sai com o terceiro maior arrasto, e com as dez equipes fica no meio.
+- **O critério foi fixado antes: correlação de pelo menos 0,62.** A primeira tentativa não passou: 0,55, com o arrasto
+  medido só na pole. Com as dez equipes, o mesmo cálculo já dá 0,71. A nota da Pirelli, que não entra em ajuste nenhum,
+  concorda.
+- **Cada asa precisa do próprio traçado.** A primeira tentativa usava o mesmo para todas. Num traçado feito para uma asa,
+  qualquer asa menor parece muito pior do que é: em Silverstone, 1,2 s com 10% menos
+  downforce e 3,8 s com 30% menos.
+- **O tamanho da diferença é ajustado, e não previsto.** Com um custo de arrasto que cresce pouco, o modelo acertava a ordem
+  das pistas, mas pedia em Budapeste uma asa com mais de 60% de arrasto a mais, e as equipes usam 14% acima da média. O número
+  que freia isso foi escolhido para o arrasto variar tanto quanto nas equipes.
+- **Em quatro pistas a diferença ainda passa de 8 pontos.** Em Montreal as equipes usam mais arrasto do que o modelo pede; em
+  Spielberg e em Budapeste, menos; e em Monza elas tiram quase o dobro do que ele tira.
+- **A aderência já inclui parte da asa.** Ela foi ajustada com a mesma asa em toda pista. Por isso, com a asa ideal, a
+  "Fórmula 1 2025" pode ficar uns 0,3 a 0,4 s mais rápida que a pole.
+
 ## Como a "Fórmula 1 2025" foi calibrada
 
 - **Grip em curva:** pela velocidade mínima em cada uma das 73 curvas.
@@ -122,8 +146,9 @@ oferecê-la em "Comparar com".
 .\.venv\Scripts\python -m validation.calibrate   # ajusta o veículo e gera calibracao.md (cerca de 1 minuto)
 .\.venv\Scripts\python -m validation.sectors     # localiza os setores oficiais (cerca de 10 segundos)
 .\.venv\Scripts\python -m validation.grip        # mede a aderência das pistas; depende do veículo em app/seed.py
+.\.venv\Scripts\python -m validation.wings       # confere a asa ideal; depende do veículo e da aderência
 .\.venv\Scripts\python -m validation.report      # compara os veículos e gera resultados.md (cerca de 20 segundos)
 ```
 
 A calibração não altera o projeto: para valer, copie os parâmetros para `app/seed.py` e rode `python -m app.seed`. Na
-primeira vez, o download da telemetria leva cerca de 3 minutos, por causa do limite de 30 pedidos por minuto da OpenF1.
+primeira vez, o download da telemetria leva cerca de 3 minutos, por causa do limite de 30 pedidos por minuto da OpenF1; o das voltas das equipes, uns 5.

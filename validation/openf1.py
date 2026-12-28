@@ -82,6 +82,19 @@ class PoleTime:
         return self.compound in ("SOFT", "MEDIUM", "HARD") and self.rain_minutes == 0
 
 
+@dataclass
+class TeamLap:
+    """A melhor volta de uma equipe na classificação, só com os canais do carro."""
+
+    team: str
+    lap_time: float
+    time: np.ndarray  # desde a linha de chegada
+    speed: np.ndarray  # m/s
+    throttle: np.ndarray  # %
+    brake: np.ndarray  # 0 ou 100
+    drs_open: np.ndarray
+
+
 def _cache_file(track_name: str) -> Path:
     return CACHE_DIR / f"{track_name}_{SEASON}.json"
 
@@ -116,15 +129,20 @@ def _find_pole(client: httpx.Client, session_key: int) -> dict:
     return lap
 
 
-def _download(client: httpx.Client, session_key: int) -> dict:
-    lap = _find_pole(client, session_key)
+def _window(session_key: int, lap: dict) -> str:
+    """Filtro da OpenF1 para o piloto e o trecho de tempo de uma volta."""
     start = datetime.fromisoformat(lap["date_start"])
-    window = "session_key={}&driver_number={}&date>={}&date<={}".format(
+    return "session_key={}&driver_number={}&date>={}&date<={}".format(
         session_key,
         lap["driver_number"],
         (start - timedelta(seconds=_MARGIN)).isoformat(),
         (start + timedelta(seconds=lap["lap_duration"] + _MARGIN)).isoformat(),
     ).replace("+", "%2B")
+
+
+def _download(client: httpx.Client, session_key: int) -> dict:
+    lap = _find_pole(client, session_key)
+    window = _window(session_key, lap)
     return dict(
         lap={field: lap[field] for field in _LAP_FIELDS},
         rain_minutes=sum(1 for w in _get(client, f"/weather?session_key={session_key}") if w["rainfall"]),
@@ -180,6 +198,63 @@ def pole_times(season: int, track_names: list[str]) -> dict[str, PoleTime]:
                     print(f"{season} {name}: {found[name]['lap_time']:.3f} s")
         file.write_text(json.dumps(found), encoding="utf-8")
     return {name: PoleTime(**values) for name, values in json.loads(file.read_text(encoding="utf-8")).items()}
+
+
+def _download_teams(client: httpx.Client, session_key: int) -> dict:
+    teams = {d["driver_number"]: d["team_name"] for d in _get(client, f"/drivers?session_key={session_key}")}
+    best: dict[str, dict] = {}
+    for lap in _get(client, f"/laps?session_key={session_key}"):
+        team = teams.get(lap["driver_number"])
+        if team is None or not lap["lap_duration"] or not lap["date_start"] or lap["is_pit_out_lap"]:
+            continue
+        if team not in best or lap["lap_duration"] < best[team]["lap_duration"]:
+            best[team] = lap
+    return {
+        team: dict(
+            lap=lap["lap_duration"],
+            start=lap["date_start"],
+            car=[
+                [row["date"], row["speed"], row["throttle"], row["brake"], row["drs"]]
+                for row in _get(client, f"/car_data?{_window(session_key, lap)}")
+            ],
+        )
+        for team, lap in best.items()
+    }
+
+
+def team_laps(track_names: list[str]) -> dict[str, list[TeamLap]]:
+    """A melhor volta de cada equipe na classificação de cada pista; baixa na primeira vez."""
+    folder = CACHE_DIR / "teams"
+    missing = {CIRCUITS[name]: name for name in track_names if not (folder / f"{name}.json").exists()}
+    if missing:
+        folder.mkdir(parents=True, exist_ok=True)
+        with httpx.Client(base_url=_BASE_URL, timeout=60.0) as client:
+            for session in _get(client, f"/sessions?year={SEASON}&session_name=Qualifying"):
+                name = missing.get(session["circuit_short_name"])
+                if name is not None:
+                    laps = _download_teams(client, session["session_key"])
+                    (folder / f"{name}.json").write_text(json.dumps(laps), encoding="utf-8")
+                    print(f"{name}: voltas de {len(laps)} equipes")
+    return {name: _load_teams(folder / f"{name}.json") for name in track_names}
+
+
+def _load_teams(file: Path) -> list[TeamLap]:
+    laps = []
+    for team, lap in json.loads(file.read_text(encoding="utf-8")).items():
+        start = datetime.fromisoformat(lap["start"])
+        rows = {(datetime.fromisoformat(date) - start).total_seconds(): values for date, *values in lap["car"]}
+        times = sorted(rows)
+        speed, throttle, brake, drs = zip(*(rows[t] for t in times))
+        laps.append(TeamLap(
+            team=team,
+            lap_time=lap["lap"],
+            time=np.array(times),
+            speed=np.array(speed) / 3.6,
+            throttle=np.array(throttle, dtype=float),
+            brake=np.array(brake, dtype=float),
+            drs_open=np.array([(value or 0) >= 10 for value in drs]),
+        ))
+    return laps
 
 
 def load_pole_lap(track_name: str) -> PoleLap:

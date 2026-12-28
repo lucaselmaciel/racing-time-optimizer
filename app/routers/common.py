@@ -6,9 +6,7 @@ from engine import Vehicle
 from app import models, schemas, services
 
 
-def find_track_and_vehicle(
-    payload: schemas.LapRequest | schemas.OptimizeRequest, db: Session
-) -> tuple[models.Track, Vehicle]:
+def find_track_and_vehicle(payload: schemas.VehicleOnTrack, db: Session) -> tuple[models.Track, Vehicle]:
     """A pista e o veículo do pedido, que vem salvo (`vehicle_id`) ou inteiro (`vehicle`)."""
     track_row = db.get(models.Track, payload.track_id)
     if track_row is None:

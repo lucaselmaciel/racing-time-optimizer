@@ -101,12 +101,15 @@ class VehicleOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class LapRequest(BaseModel):
+class VehicleOnTrack(BaseModel):
     track_id: int
     # Ou referencia um veículo salvo, ou envia os parâmetros inline (para o
     # painel reativo da UI, que recalcula sem persistir).
     vehicle_id: int | None = None
     vehicle: VehicleIn | None = None
+
+
+class LapRequest(VehicleOnTrack):
     control_points: list[ControlPoint] = Field(min_length=3)
     n_samples: int = Field(default=600, ge=100, le=3000)
 
@@ -125,10 +128,17 @@ class Gain(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class OptimizeRequest(BaseModel):
-    track_id: int
-    vehicle_id: int | None = None
-    vehicle: VehicleIn | None = None
+class WingLap(BaseModel):
+    """A volta com uma das asas testadas, no melhor traçado para ela."""
+
+    cl_a: float
+    cd_a: float
+    lap_time: float
+
+    model_config = {"from_attributes": True}
+
+
+class OptimizeRequest(VehicleOnTrack):
     n_ctrl: int = Field(default=96, ge=12, le=300, description="máximo de pontos de controle")
 
 

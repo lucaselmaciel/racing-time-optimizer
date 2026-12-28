@@ -6,6 +6,7 @@ import numpy as np
 from engine import LapResult, Raceline, Track, Vehicle, build_track, car_bounds, raceline_from_alphas, solve
 from engine.gains import Gain, lap_gains
 from engine.geometry import clamp_alphas
+from engine.wing import WingLap, wing_laps
 from app import models, schemas
 from app.track_data import track_altitude, track_grip
 
@@ -80,6 +81,11 @@ def compute_gains(row: models.Track, vehicle: Vehicle, control_points: list) -> 
     """O que mais melhora a volta deste veículo, neste traçado."""
     raceline, _ = compute_lap(get_engine_track(row), on_track(vehicle, row), control_points)
     return lap_gains(vehicle, raceline, track_altitude(row.name), track_grip(row.name) or 1.0)
+
+
+def compute_wing_laps(row: models.Track, vehicle: Vehicle) -> list[WingLap]:
+    """Tempo de volta deste veículo com cada asa, da menor para a maior."""
+    return wing_laps(get_engine_track(row), vehicle, track_altitude(row.name), track_grip(row.name) or 1.0)
 
 
 def lap_response(raceline: Raceline, result: LapResult) -> schemas.LapResponse:

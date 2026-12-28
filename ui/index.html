@@ -93,10 +93,23 @@
       <div id="gains" class="chart-panel gains" hidden>
         <div class="chart-head">
           <h2>O que mais melhora a volta</h2>
-          <span class="gains-rule" title="Os passos são números redondos perto de 2% do valor atual. O traçado não muda. Cada efeito vale sozinho: na prática, mais downforce costuma trazer mais arrasto, por exemplo.">melhora de cerca de 2% em cada parâmetro, um de cada vez</span>
+          <span class="gains-rule" title="Os passos são números redondos perto de 2% do valor atual. O traçado não muda. Cada efeito vale sozinho: na prática, mais downforce traz mais arrasto, e o teste das asas, abaixo, conta os dois juntos.">melhora de cerca de 2% em cada parâmetro, um de cada vez</span>
         </div>
         <ol id="gains-list"></ol>
         <p class="chart-note" id="gains-note"></p>
+      </div>
+      <div id="wing" class="chart-panel wing" hidden>
+        <div class="chart-head">
+          <h2>Asa ideal para esta pista</h2>
+          <button id="test-wings">Testar asas</button>
+        </div>
+        <p class="chart-note" id="wing-intro">Uma asa maior dá mais downforce nas curvas e mais arrasto nas retas. O teste leva alguns segundos e mostra qual delas dá a melhor volta aqui.</p>
+        <div id="wing-result" hidden>
+          <p class="wing-summary"><span id="wing-summary"></span> <button id="use-wing" title="Põe esta asa no carro e otimiza o traçado para ela">Usar esta asa</button></p>
+          <canvas id="wing-canvas"></canvas>
+          <p class="chart-note" title="Quanto arrasto cada asa custa foi ajustado com as voltas das equipes de F1 em 2025. Para os outros carros, é uma suposição.">Tempo de volta para cada downforce (Cl·A, em m²), sempre no melhor traçado para ele e já com o arrasto que ele custa.</p>
+          <div id="wing-tooltip" class="tooltip" hidden></div>
+        </div>
       </div>
     </section>
 
