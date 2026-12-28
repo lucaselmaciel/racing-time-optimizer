@@ -18,6 +18,7 @@ class RealSpeed:
     station: np.ndarray  # posição na linha central (m)
     speed: np.ndarray  # m/s
     time: np.ndarray  # segundos desde a linha de chegada
+    offset: np.ndarray  # distância até a linha central (m); positivo: à direita
     beyond_edge: float  # o máximo que a volta passa da borda do mapa (m); negativo: não passa
 
 
@@ -111,14 +112,22 @@ def real_speed_on_track(track: Track, lap: PoleLap, step: float = 5.0) -> RealSp
         residual = drift(lag)[2]
         return float(np.std(residual - smooth(residual, 6)))
 
-    line, at, residual = drift(min(np.arange(-0.6, 0.61, 0.05), key=roughness))
+    lag = min(np.arange(-0.6, 0.61, 0.05), key=roughness)
+    line, at, residual = drift(lag)
     station_at = np.polyval(line, distance) + np.interp(distance, at, smooth(residual, 4))
     station_at = np.maximum.accumulate(station_at + 1e-9 * np.arange(len(station_at)))
 
     grid = np.arange(0.0, track.length, step)
     start = np.interp(0.0, clock, station_at)
     when = np.interp(start + (grid - start) % track.length, station_at, clock)
-    return RealSpeed(station=grid, speed=np.interp(when, clock, speed), time=when, beyond_edge=beyond_edge)
+    aside = ((positions - center[node]) * np.conj(tangent)).imag
+    return RealSpeed(
+        station=grid,
+        speed=np.interp(when, clock, speed),
+        time=when,
+        offset=-np.interp(when, lap.position_time + lag, aside),
+        beyond_edge=beyond_edge,
+    )
 
 
 def slowest_points(speed: np.ndarray, min_drop: float = 8.0) -> np.ndarray:

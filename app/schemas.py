@@ -14,6 +14,25 @@ class TrackSummary(BaseModel):
     length: float
 
 
+class LapTrace(BaseModel):
+    """Uma volta amostrada, para desenhar e comparar."""
+
+    lap_time: float
+    length: float
+    x: list[float]
+    y: list[float]
+    s: list[float]
+    v: list[float]
+    # Posição na linha central (m) e tempo desde a largada (s): permitem comparar duas
+    # voltas no mesmo ponto da pista.
+    station: list[float]
+    time: list[float]
+
+
+class PoleLap(LapTrace):
+    season: int
+
+
 class OfficialSectors(BaseModel):
     season: int
     pole: list[float] = Field(description="tempo de cada setor na volta da pole, em segundos")
@@ -40,6 +59,7 @@ class TrackDetail(BaseModel):
     # passar pelo início do mapa.
     sector_starts: list[float]
     official_sectors: OfficialSectors | None = Field(description="nulo quando as divisas são estimadas")
+    pole_lap: PoleLap | None = Field(description="volta real da pole; nula se não foi baixada")
 
 
 class VehicleIn(BaseModel):
@@ -90,19 +110,8 @@ class LapRequest(BaseModel):
     n_samples: int = Field(default=600, ge=100, le=3000)
 
 
-class LapResponse(BaseModel):
-    lap_time: float
-    length: float
-    # Traçado discretizado e perfil de velocidade, para render.
-    x: list[float]
-    y: list[float]
-    s: list[float]
-    v: list[float]
+class LapResponse(LapTrace):
     v_grip: list[float]
-    # Posição na linha central (m) e tempo desde a largada (s): permitem comparar duas
-    # voltas no mesmo ponto da pista.
-    station: list[float]
-    time: list[float]
 
 
 class OptimizeRequest(BaseModel):

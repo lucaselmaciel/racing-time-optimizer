@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas, services
 from app.db import get_db
-from app.track_data import OFFICIAL_SECTORS, track_altitude
+from app.track_data import OFFICIAL_SECTORS, pole_lap, track_altitude
 from engine.vehicle import RHO_AIR, air_density
 
 router = APIRouter(prefix="/api/tracks", tags=["tracks"])
@@ -44,4 +44,5 @@ def get_track(track_id: int, db: Session = Depends(get_db)):
         kerb_left=t.kerb_left.tolist(),
         sector_starts=official["starts"] if official else t.sector_starts.tolist(),
         official_sectors=official,
+        pole_lap=pole_lap(row.name),
     )

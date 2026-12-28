@@ -51,6 +51,18 @@ naquele instante e grava o resultado em `data/official_sectors.json`, que a apli
   mapa começa na linha de largada. Lá, a [distância oficial da corrida](https://www.formula1.com/en/racing/2026/mexico) é
   230 m menor que 71 voltas completas, que é a distância entre as duas linhas.
 
+## A volta da pole na aplicação
+
+`python -m validation.poles` monta a volta real de cada uma das 11 pistas em `data/telemetry/poles/`, e a tela passa a
+oferecê-la em "Comparar com".
+
+- **Tempo e velocidade são os medidos.** O tempo em cada setor sai igual ao oficial, com diferença de até 0,014 s.
+- **A linha é aproximada.** A posição lateral medida se afasta de 2 a 4 m da linha ideal do modelo, às vezes sempre para o
+  mesmo lado, numa pista de uns 12 m de largura. Ela é suavizada em trechos de 90 m e mantida dentro da pista. Não serve
+  para estudar por onde o piloto passou.
+- **As voltas ficam fora do Git.** A OpenF1 libera os dados para uso pessoal e não comercial, mas não é dona deles e não
+  dá permissão explícita para republicá-los.
+
 ## Como a "Fórmula 1 2025" foi calibrada
 
 - **Grip em curva:** pela velocidade mínima em cada uma das 73 curvas.
@@ -77,6 +89,8 @@ naquele instante e grava o resultado em `data/official_sectors.json`, que a apli
   temperatura é a mesma em toda pista.
 - A potência não cai com a altitude. Isso vale para motores turbo, como o da F1; um motor aspirado perderia força.
 - As divisas dos setores têm erro de uns 10 m, o que desloca cerca de 0,15 s de um setor para o vizinho.
+- Nas retas mais longas, a pole para de ganhar velocidade antes do modelo: em Spa, perto de 313 km/h contra 336. O modelo
+  não tem DRS nem o fim da energia elétrica no meio da reta, que são as causas prováveis; nenhuma foi medida.
 - O grip real varia com o asfalto, a temperatura e o pneu, e um único veículo não acerta todas as pistas.
 - O grip real é estimado supondo que o piloto usa o mesmo raio de curva do modelo.
 - Dois ajustes bem diferentes de grip e downforce dão o mesmo erro no tempo de volta, então as voltas não definem bem

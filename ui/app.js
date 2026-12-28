@@ -12,7 +12,7 @@ const state = {
   controlPoints: [],  // [{s, alpha}]
   lap: null,          // resposta de /api/laptime
   previousPoints: null, // pontos de antes da última otimização
-  reference: null,    // {value, controlPoints, lap, vehicleKey}, a volta comparada
+  reference: null,    // {value, controlPoints, lap, vehicleKey}, a volta comparada; a pole já vem com `lap`
   comparison: null,   // resultado de compareLaps, refeito a cada render
   drag: null,         // índice do ponto arrastado
   hoverPoint: null,   // índice do ponto sob o mouse
@@ -25,6 +25,8 @@ const SPEED_RAMP = ["#104281", "#184f95", "#1c5cab", "#256abf", "#2a78d6",
 const COLOR_V = "#3987e5";
 const COLOR_GRIP = "#d95926";
 const COLOR_REFERENCE = "#c98500";
+// O fantasma da pole é sempre um Fórmula 1, com a largura do regulamento.
+const POLE_CAR = { name: "Fórmula 1", width: 2.0 };
 const COLOR_KERB = "#8c3a34";
 const COLOR_SURFACE = "#1a1a19";
 const COLOR_GRID = "#2c2c2a";
@@ -502,14 +504,14 @@ function comparisonSummary() {
   const parts = [];
   if (best.delta <= -0.005) parts.push(`ganha mais na ${place(best)}`);
   if (worst.delta >= 0.005) parts.push(`perde mais na ${place(worst)}`);
-  return parts.length ? `O traçado atual ${parts.join(" e ")}.` : "";
+  return parts.length ? `A volta atual ${parts.join(" e ")}.` : "";
 }
 
 // ---------- Comparação ----------
 // Recalcula a volta de referência só quando o veículo muda: as duas usam sempre o mesmo.
 async function updateReference() {
   const ref = state.reference;
-  if (!ref || !state.track || !state.vehicle) return;
+  if (!ref || ref.value === "pole" || !state.track || !state.vehicle) return;
   const vehicleKey = JSON.stringify(state.vehicle);
   if (ref.vehicleKey === vehicleKey) return;
   ref.lap = await postJSON("/api/laptime", {
@@ -520,8 +522,14 @@ async function updateReference() {
   ref.vehicleKey = vehicleKey;
 }
 
-// `value`: "" (sem comparação), "previous" (linha antes de otimizar) ou o id de um traçado.
+// `value`: "" (sem comparação), "pole" (volta real), "previous" (linha antes de otimizar) ou o
+// id de um traçado.
 function selectReference(value) {
+  if (value === "pole") {
+    const lap = state.track.pole_lap;
+    state.reference = lap && { value, controlPoints: null, lap, vehicleKey: null };
+    return;
+  }
   let controlPoints = null;
   if (value === "previous") {
     controlPoints = state.previousPoints;
@@ -537,11 +545,24 @@ function fillReferenceOptions() {
   const value = state.reference ? state.reference.value : "";
   sel.innerHTML = "";
   sel.add(new Option("— sem comparação —", ""));
+  const { pole_lap: pole, official_sectors: official } = state.track;
+  if (pole) sel.add(new Option(`pole de ${pole.season} (volta real)`, "pole"));
+  else if (official) {
+    // Só há telemetria nas pistas com setores oficiais, e cada pessoa baixa a sua.
+    sel.add(new Option(`pole de ${official.season} — baixe com "make poles"`, "pole"));
+    sel.options[1].disabled = true;
+  }
   if (state.previousPoints) sel.add(new Option("linha antes de otimizar", "previous"));
   state.trajectories.forEach((t) => sel.add(new Option(t.name, String(t.id))));
   // Os pontos salvos podem ter mudado, e a referência pode ter sido excluída.
   selectReference(value);
   sel.value = state.reference ? value : "";
+}
+
+const isPole = () => Boolean(state.reference) && state.reference.value === "pole";
+
+function referenceName() {
+  return isPole() ? `pole de ${state.reference.lap.season}` : "referência";
 }
 
 // ---------- Recalcular ----------
@@ -617,7 +638,8 @@ function render() {
   $("legend-grip").hidden = Boolean(cmp);
   $("legend-current").textContent = cmp ? "atual" : "velocidade";
   $("delta-summary").textContent = cmp ? comparisonSummary() : "";
-  $("lap-delta").textContent = cmp ? `${formatDelta(state.lap.lap_time - referenceLap.lap_time, 2)} s vs referência` : "";
+  $("lap-delta").textContent = cmp ? `${formatDelta(state.lap.lap_time - referenceLap.lap_time, 2)} s vs ${referenceName()}` : "";
+  document.querySelectorAll(".reference-name").forEach((element) => { element.textContent = referenceName(); });
   drawTrack();
   showSectors();
   drawSpeedChart();
@@ -699,8 +721,9 @@ function updateDriveView() {
   driveView.setTrack(state.track);
   if (state.vehicle) driveView.setVehicle(state.vehicle);
   driveView.setLap(state.lap);
-  driveView.setReference(state.comparison ? state.reference.lap : null);
+  driveView.setReference(state.comparison ? state.reference.lap : null, isPole() ? POLE_CAR : state.vehicle);
   $("ghost-hint").hidden = !state.comparison;
+  $("pole-hint").hidden = !state.comparison || !isPole();
   updateDriveControls();
   // Mesmo pausado: a seta precisa acompanhar o zoom do mapa.
   driveView.requestFrame();
@@ -724,7 +747,7 @@ function showGhost(ghost) {
   moveMarker($("ghost-marker"), ghost.pose);
   showDelta($("drive-gap-value"), ghost.gap);
   $("drive-gap-since").textContent = `desde ${ghost.together === 0 ? "a largada" : `o km ${(ghost.together / 1000).toFixed(1)}`}`;
-  $("drive-ghost-speed").textContent = `referência ${(ghost.pose.v * 3.6).toFixed(0)} km/h`;
+  $("drive-ghost-speed").textContent = `${referenceName()} ${(ghost.pose.v * 3.6).toFixed(0)} km/h`;
 }
 
 // A cada quadro: painel do carro, setas no mapa e cursor no gráfico de velocidade.
@@ -754,11 +777,13 @@ function showCar(pose, ghost) {
 
 // ---------- Carregamento ----------
 async function loadTrack(trackId) {
+  const comparedWithPole = isPole();
   state.track = await api(`/api/tracks/${trackId}`);
   // A volta da pista anterior não vale nesta.
   state.lap = null;
   state.previousPoints = null;
   state.reference = null;
+  if (comparedWithPole) selectReference("pole");
   fitView();
   await loadTrajectories();
   recompute();
@@ -929,7 +954,7 @@ function onChartMove(e) {
   const speed = (v) => `<b>${(v * 3.6).toFixed(0)} km/h</b>`;
   tooltip.innerHTML = `<b>${(lap.station[i] / 1000).toFixed(2)} km</b><br>` + (cmp
     ? `<i class="swatch swatch-v"></i> ${speed(lap.v[i])} atual<br>` +
-      `<i class="swatch swatch-reference"></i> ${speed(cmp.referenceV[i])} referência<br>` +
+      `<i class="swatch swatch-reference"></i> ${speed(cmp.referenceV[i])} ${referenceName()}<br>` +
       `<b>${formatDelta(cmp.delta[i], 2)} s</b> até aqui`
     : `<i class="swatch swatch-v"></i> ${speed(lap.v[i])} velocidade<br>` +
       `<i class="swatch swatch-grip"></i> ${speed(Math.min(lap.v_grip[i], 999 / 3.6))} limite de grip`);

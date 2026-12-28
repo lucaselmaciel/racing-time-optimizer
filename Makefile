@@ -3,7 +3,7 @@
 
 PY = .venv/Scripts/python
 
-.PHONY: help install db-up db-down seed run dev test test-db test-ui clean
+.PHONY: help install db-up db-down seed run dev poles test test-db test-ui clean
 
 help: ## Lista os alvos disponíveis
 	@echo Alvos disponiveis:
@@ -13,6 +13,7 @@ help: ## Lista os alvos disponíveis
 	@echo   make seed      - cria tabelas, aplica migracoes e popula dados iniciais
 	@echo   make run       - inicia o servidor em http://localhost:8000
 	@echo   make dev       - db-up + seed + run (setup completo para testar a interface)
+	@echo   make poles     - baixa as voltas da pole, para comparar com elas
 	@echo   make test      - roda a suite de testes
 	@echo   make test-db   - db-up + suite com os testes de banco
 	@echo   make test-ui   - roda os testes da tela (precisa do Node)
@@ -35,6 +36,9 @@ run: ## Servidor FastAPI + UI em http://localhost:8000
 	$(PY) -m uvicorn app.main:app --port 8000
 
 dev: db-up seed run ## Sobe tudo para testar via interface
+
+poles: ## Voltas reais da pole de 2025 (ficam fora do Git)
+	$(PY) -m validation.poles
 
 test: ## Suite de testes do engine
 	$(PY) -m pytest -q
