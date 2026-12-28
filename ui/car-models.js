@@ -122,8 +122,8 @@ class CarBuilder extends MeshBuilder {
 
 const mirrored = (draw) => { draw(1); draw(-1); };
 
-// Cada modelo devolve as malhas (`body`, `brakes` e as rodas), as câmeras e como o corpo se
-// mexe. `lean`: a moto inclina para dentro da curva; os carros rolam um pouco para fora.
+// Cada modelo devolve as malhas (`body`, `brakes` e as rodas), a largura desenhada, as câmeras e
+// como o corpo se mexe. `lean`: a moto inclina para dentro da curva; os carros rolam um pouco para fora.
 function finishModel(body, brakes, wheels, options) {
   return { body, brakes, wheels, lean: false, chase: { back: 6.4, up: 2.15 }, ...options };
 }
@@ -190,7 +190,7 @@ function formulaModel({ paint, accent, scale = 1, halo = true, band = null }) {
     frontWidth: 0.3 * scale, rearWidth: 0.4 * scale, frontTrack: 0.8 * scale, rearTrack: 0.76 * scale,
     rim: METAL, band: band && rgb(band),
   }), {
-    chase: { back: 6.6, up: 2.0 },
+    width: 1.92 * scale, chase: { back: 6.6, up: 2.0 },
     // A câmera da TV, em cima da tomada de ar.
     onboard: { eye: [-0.42 * scale, 0, 1.2 * scale], drop: 0.1 }, roll: 0.012, pitch: 0.004,
   });
@@ -257,7 +257,7 @@ function closedCarModel({ paint, accent, length, width, height, hood, deck, cabi
     front: axle, rear: -axle, frontRadius: radius, rearRadius: radius, frontWidth: wheelWidth, rearWidth: wheelWidth,
     frontTrack: half - 0.5 * wheelWidth + 0.025, rearTrack: half - 0.5 * wheelWidth + 0.025, rim: rgb(rim),
   }), {
-    chase: { back: 6.2, up: 2.0 + 0.25 * height },
+    width: width + 0.05, chase: { back: 6.2, up: 2.0 + 0.25 * height },
     onboard: { eye: [screen + 0.25, 0, height + 0.02], drop: 0.12 }, roll: 0.03, pitch: 0.012,
   });
 }
@@ -289,7 +289,7 @@ function prototypeModel({ paint, accent }) {
   return finishModel(car, brakes, wheelSet({
     front: 1.45, rear: -1.5, frontRadius: 0.345, rearRadius: 0.345, frontWidth: 0.3, rearWidth: 0.33,
     frontTrack: 0.87, rearTrack: 0.855, rim: METAL,
-  }), { chase: { back: 6.5, up: 2.1 }, onboard: { eye: [0.1, 0, 1.24], drop: 0.12 }, roll: 0.014, pitch: 0.005 });
+  }), { width: 2.04, chase: { back: 6.5, up: 2.1 }, onboard: { eye: [0.1, 0, 1.24], drop: 0.12 }, roll: 0.014, pitch: 0.005 });
 }
 
 // Piloto sentado, para kart e moto: tronco, capacete, braços e pernas.
@@ -338,7 +338,7 @@ function kartModel({ paint, accent }) {
   return finishModel(car, brakes, wheelSet({
     front: 0.55, rear: -0.52, frontRadius: 0.13, rearRadius: 0.14, frontWidth: 0.13, rearWidth: 0.21,
     frontTrack: 0.52, rearTrack: 0.58, rim: METAL,
-  }), { chase: { back: 3.7, up: 1.45 }, onboard: { eye: [0.02, 0, 0.98], drop: 0.32 }, roll: 0.01, pitch: 0.004 });
+  }), { width: 1.37, chase: { back: 3.7, up: 1.45 }, onboard: { eye: [0.02, 0, 0.98], drop: 0.32 }, roll: 0.01, pitch: 0.004 });
 }
 
 function motorcycleModel({ paint, accent }) {
@@ -364,7 +364,7 @@ function motorcycleModel({ paint, accent }) {
     front: 0.71, rear: -0.71, frontRadius: 0.32, rearRadius: 0.325, frontWidth: 0.12, rearWidth: 0.19, frontTrack: 0, rearTrack: 0, rim: rgb("#c9a227"),
   }).slice(0, 2);
   return finishModel(bike, brakes, wheels, {
-    lean: true, chase: { back: 4.6, up: 1.75 }, onboard: { eye: [0.46, 0, 1.2], drop: 0.26 }, roll: 0, pitch: 0.01,
+    lean: true, width: 0.7, chase: { back: 4.6, up: 1.75 }, onboard: { eye: [0.46, 0, 1.2], drop: 0.26 }, roll: 0, pitch: 0.01,
   });
 }
 

@@ -45,9 +45,9 @@ Configuração via `.env` (copie de `.env.example`):
 - **Salvar** segue o nome digitado: nome novo cria outro traçado, e nome já usado na pista pede confirmação antes de substituir. Depois de otimizar, o nome sugerido é "pista — veículo", para cada carro ter o seu.
 - **Renomear** troca o nome do traçado selecionado pelo que estiver digitado, sem salvar os pontos em edição. **Excluir** apaga o traçado selecionado, com confirmação.
 - **Comparar com** mostra o traçado atual contra um salvo, ou contra a linha de antes de otimizar, sempre com o veículo selecionado. A referência aparece tracejada na pista, a velocidade das duas fica no mesmo gráfico, e o gráfico de diferença mostra onde cada uma ganha tempo: abaixo do zero, a atual está na frente. Passe o mouse nos gráficos para ver o ponto na pista.
-- A **visão do carro**, ao lado do mapa, mostra o veículo selecionado percorrendo o traçado no tempo real da volta, com câmera atrás ou a bordo. No asfalto, a linha é verde onde ele acelera, amarela onde mantém a velocidade e vermelha onde freia. A seta amarela no mapa e o traço amarelo no gráfico mostram onde ele está; clique num gráfico para levá-lo até aquele ponto. O formato do carro sai do nome do veículo e, se o nome não disser nada, dos parâmetros. Na tela, o centro do carro chega a 0,5 m da borda, então as rodas passam por cima da zebra.
+- A **visão do carro**, ao lado do mapa, mostra o veículo selecionado percorrendo o traçado no tempo real da volta, com câmera atrás ou a bordo. No asfalto, a linha é verde onde ele acelera, amarela onde mantém a velocidade e vermelha onde freia. A seta amarela no mapa e o traço amarelo no gráfico mostram onde ele está; clique num gráfico para levá-lo até aquele ponto. O formato do carro sai do nome do veículo e, se o nome não disser nada, dos parâmetros.
 - O traçado é colorido pela velocidade (escuro = lento, claro = rápido); o gráfico inferior mostra o perfil de velocidade e o limite de grip. O eixo horizontal é a posição na linha central, igual para qualquer traçado.
-- Entre os pontos de controle, a linha é a de **menor curvatura que cabe na pista**: ela passa pelos pontos e respeita as bordas, com 0,5 m de margem. Por isso poucos pontos já dão um traçado bom; cada ponto extra serve para desviar dele.
+- Entre os pontos de controle, a linha é a de **menor curvatura que cabe na pista**: ela passa pelos pontos e respeita as bordas. O carro fica inteiro na pista: o centro dele passa a pelo menos meia **largura** da borda. Ao trocar para um carro mais largo, os pontos perto da borda são puxados para dentro; os originais ficam guardados. Por isso poucos pontos já dão um traçado bom; cada ponto extra serve para desviar dele.
 
 ## Testes
 
@@ -59,7 +59,7 @@ node --test "tests/ui/*.test.js"   # movimento e modelos do carro; precisa do No
 ## Validação com telemetria
 
 O modelo foi comparado com as voltas da pole de F1 de 2025 em 11 pistas. A "Fórmula 1 2025",
-calibrada com elas, erra 2,0% no tempo de volta, em média, e 2,4% em pistas fora do ajuste. Os outros veículos têm
+calibrada com elas, erra 2,2% no tempo de volta, em média, e 2,7% em pistas fora do ajuste. Os outros veículos têm
 parâmetros aproximados. Conclusões e método em [docs/telemetria](docs/telemetria/README.md).
 
 ## Pistas e veículos

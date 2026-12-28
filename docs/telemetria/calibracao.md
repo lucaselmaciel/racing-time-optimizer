@@ -10,11 +10,12 @@ a ficha técnica dele: potência e arrasto, por exemplo, saem do mesmo ajuste e 
 | Massa | 808 kg | fixada: 800 kg do regulamento mais o combustível de uma volta |
 | Potência | 478 kW | aceleração cravada acima de 180 km/h |
 | Cd·A | 0,86 m² | junto com a potência; média da volta, com e sem DRS |
-| Aceleração máxima | 11,0 m/s² | saída de curva entre 80 e 140 km/h |
-| Frenagem máxima | 17,1 m/s² | freadas entre 140 e 220 km/h |
+| Aceleração máxima | 11,3 m/s² | saída de curva entre 80 e 140 km/h |
+| Frenagem máxima | 17,9 m/s² | freadas entre 140 e 220 km/h |
 | Teto de freada | 41,2 m/s² | freadas acima de 220 km/h |
-| Grip lateral | 17,6 m/s² | velocidade mínima nas curvas |
-| Cl·A | 4,82 m² | junto com o grip lateral |
+| Grip lateral | 18,9 m/s² | velocidade mínima nas curvas |
+| Cl·A | 4,40 m² | junto com o grip lateral |
+| Largura | 2,0 m | fixada: máximo do regulamento |
 | Rolamento | 0,012 | o mesmo dos outros veículos |
 | Velocidade máxima | 360 km/h | acima da medida: quem limita é o arrasto |
 
@@ -22,19 +23,19 @@ a ficha técnica dele: potência e arrasto, por exemplo, saem do mesmo ajuste e 
 
 | Pista | Dentro do ajuste | Fora do ajuste |
 | --- | ---: | ---: |
-| Austin | +0,5% | −1,0% |
-| Budapest | +2,2% | +2,3% |
-| Mexico City | +0,0% | −0,5% |
-| Montreal | +4,6% | +5,3% |
-| Monza | +1,8% | +2,0% |
-| Sakhir | −1,9% | −2,4% |
-| Sao Paulo | −1,9% | −2,5% |
-| Silverstone | −0,8% | −1,9% |
-| Spa | +1,8% | +2,0% |
-| Spielberg | +3,7% | +3,9% |
-| Suzuka | −0,4% | −0,7% |
-| **Média** | +0,9% | +0,6% |
-| **Erro médio, sem sinal** | 1,8% | 2,2% |
+| Austin | −1,3% | −1,9% |
+| Budapest | +1,3% | +1,6% |
+| Mexico City | −1,5% | −1,9% |
+| Montreal | +4,5% | +5,8% |
+| Monza | +2,3% | +2,7% |
+| Sakhir | −2,9% | −3,5% |
+| Sao Paulo | −2,5% | −3,1% |
+| Silverstone | −2,1% | −2,7% |
+| Spa | +1,3% | +1,4% |
+| Spielberg | +3,3% | +3,8% |
+| Suzuka | −1,6% | −1,8% |
+| **Média** | +0,1% | +0,1% |
+| **Erro médio, sem sinal** | 2,2% | 2,7% |
 
 Fora do ajuste: o carro é calibrado de novo sem aquela pista e só então testado nela. É o erro a esperar numa pista
 nova. Positivo: o modelo é mais lento que a pole.

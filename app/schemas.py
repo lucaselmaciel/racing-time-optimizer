@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 
-from engine.geometry import EDGE_MARGIN
+from engine.vehicle import DEFAULT_WIDTH
 
 
 class ControlPoint(BaseModel):
@@ -40,6 +40,7 @@ class VehicleIn(BaseModel):
     crr: float = Field(default=0.0, ge=0)
     v_max: float = Field(default=100.0, gt=0, description="m/s")
     a_brake_cap: float | None = Field(default=None, gt=0, description="teto da freada, sem o arrasto (m/s²)")
+    width: float = Field(default=DEFAULT_WIDTH, gt=0, le=4, description="largura do carro (m); ele fica inteiro na pista")
 
     model_config = {"allow_inf_nan": False}
 
@@ -58,6 +59,7 @@ class VehicleOut(BaseModel):
     crr: float
     v_max: float
     a_brake_cap: float | None
+    width: float
 
     model_config = {"from_attributes": True}
 
@@ -92,7 +94,6 @@ class OptimizeRequest(BaseModel):
     vehicle_id: int | None = None
     vehicle: VehicleIn | None = None
     n_ctrl: int = Field(default=96, ge=12, le=300, description="máximo de pontos de controle")
-    margin: float = Field(default=EDGE_MARGIN, ge=0.0, le=5.0, description="distância mínima da borda (m)")
 
 
 class OptimizeResponse(BaseModel):

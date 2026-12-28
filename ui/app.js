@@ -19,8 +19,6 @@ const state = {
   chartHover: null,   // índice do sample sob o mouse nos gráficos
 };
 
-const MARGIN = 0.5; // margem lateral (m) — meia largura de carro
-
 // Rampa sequencial (azul, escuro→claro = lento→rápido) para colorir o traçado.
 const SPEED_RAMP = ["#104281", "#184f95", "#1c5cab", "#256abf", "#2a78d6",
                     "#3987e5", "#5598e7", "#6da7ec", "#86b6ef", "#9ec5f4"];
@@ -46,6 +44,7 @@ function errorMessage(detail) {
     const label = input ? input.parentElement.querySelector("label").textContent : field;
     if (type === "greater_than") return `${label}: deve ser maior que ${ctx.gt}`;
     if (type === "greater_than_equal") return `${label}: não pode ser menor que ${ctx.ge}`;
+    if (type === "less_than_equal") return `${label}: não pode ser maior que ${ctx.le}`;
     return `${label}: ${msg}`;
   }).join("; ");
 }
@@ -127,10 +126,18 @@ function trackIndexAtS(s) {
   return ((Math.round(s / step) % n) + n) % n;
 }
 
+// O carro fica inteiro na pista: o centro dele não chega a menos de meia largura da borda.
+function clampToTrack(i, alpha) {
+  const t = state.track, margin = state.vehicle ? state.vehicle.width / 2 : 0;
+  return Math.max(-Math.max(t.w_left[i] - margin, 0.1), Math.min(Math.max(t.w_right[i] - margin, 0.1), alpha));
+}
+
+// O ponto guarda a posição escolhida, mas aparece onde o carro atual consegue passar.
 function controlPointXY(cp) {
   const t = state.track;
   const i = trackIndexAtS(cp.s);
-  return [t.x[i] + cp.alpha * t.normal_x[i], t.y[i] + cp.alpha * t.normal_y[i]];
+  const alpha = clampToTrack(i, cp.alpha);
+  return [t.x[i] + alpha * t.normal_x[i], t.y[i] + alpha * t.normal_y[i]];
 }
 
 // Ponto do mouse (mundo) → (s, alpha) mais próximo, com clamp na largura.
@@ -142,8 +149,7 @@ function nearestOnTrack(wx, wy) {
     if (d < bestD) { bestD = d; best = i; }
   }
   const dx = wx - t.x[best], dy = wy - t.y[best];
-  let alpha = dx * t.normal_x[best] + dy * t.normal_y[best];
-  alpha = Math.max(-(t.w_left[best] - MARGIN), Math.min(t.w_right[best] - MARGIN, alpha));
+  const alpha = clampToTrack(best, dx * t.normal_x[best] + dy * t.normal_y[best]);
   return { s: t.s[best], alpha, dist: Math.sqrt(bestD) };
 }
 
@@ -549,6 +555,7 @@ function vehicleToForm() {
   set("cl_a", v.cl_a);
   set("crr", v.crr);
   set("v_max_kmh", Math.round(v.v_max * 3.6));
+  set("width", v.width);
 }
 
 function formToVehicle() {
@@ -566,6 +573,7 @@ function formToVehicle() {
     cl_a: get("cl_a"),
     crr: get("crr"),
     v_max: get("v_max_kmh") / 3.6,
+    width: get("width"),
   };
 }
 

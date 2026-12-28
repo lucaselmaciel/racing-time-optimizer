@@ -24,6 +24,8 @@ function multiply(a, b) {
 
 const translation = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
 
+const widen = (factor) => [1, 0, 0, 0, 0, factor, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
 // Giro de `angle` em torno de um eixo, no sentido da mão direita.
 function rotation(axis, angle) {
   const c = Math.cos(angle), s = Math.sin(angle);

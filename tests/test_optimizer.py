@@ -60,7 +60,7 @@ KART = Vehicle(
 
 
 def lap_time(track, vehicle, s_ctrl, alphas):
-    return solve(vehicle, raceline_from_alphas(track, s_ctrl, alphas)).lap_time
+    return solve(vehicle, raceline_from_alphas(track, s_ctrl, alphas, margin=vehicle.edge_margin)).lap_time
 
 
 @pytest.mark.parametrize("path", sorted(Path("data/tracks").glob("*.csv")), ids=lambda p: p.stem)
@@ -70,7 +70,7 @@ def test_lap_time_beats_other_lines(path):
     # Traçado padrão do seed: 24 pontos na center line.
     s_default = np.linspace(0.0, track.length, 24, endpoint=False)
     assert optimized < lap_time(track, GT, s_default, np.zeros(24))
-    assert optimized < lap_time(track, GT, *optimize_min_curvature(track, margin=0.5))
+    assert optimized < lap_time(track, GT, *optimize_min_curvature(track, margin=GT.edge_margin))
 
 
 def test_each_car_is_faster_on_its_own_line():
@@ -98,19 +98,30 @@ def test_tiny_car_changes_do_not_change_the_lap(name):
     assert max(times) < 1.0025 * min(times)
 
 
-def test_margin_below_the_drawn_one_changes_nothing():
-    # A linha nunca é desenhada a menos de EDGE_MARGIN da borda.
-    track = build_track(*load_track_csv("data/tracks/spa.csv"))
-    s_default, default = optimize_lap_time(track, GT)
-    s_zero, zero = optimize_lap_time(track, GT, margin=0.0)
-    assert np.array_equal(s_zero, s_default)
-    assert np.array_equal(zero, default)
+@pytest.mark.parametrize("width", [0.7, 2.0, 3.0])
+def test_whole_car_stays_on_track_and_uses_all_of_it(width):
+    track = build_track(*load_track_csv("data/tracks/brands_hatch.csv"))
+    car = replace(GT, width=width)
+    line = raceline_from_alphas(track, *optimize_lap_time(track, car), n_samples=6000, margin=car.edge_margin)
+    x, y = track.position_at(line.station, np.zeros(len(line.station)))
+    offset = np.hypot(line.x - x, line.y - y)
+    w_right, w_left = track.widths_at(line.station)
+    # Pela distância ao centro não se sabe o lado; vale o mais largo dos dois.
+    room = np.maximum(w_right, w_left) - 0.5 * width - offset
+    assert room.min() > -0.05
+    assert room.min() < 0.05
+
+
+def test_wider_car_is_slower():
+    track = build_track(*load_track_csv("data/tracks/brands_hatch.csv"))
+    times = [lap_time(track, car, *optimize_lap_time(track, car)) for car in (replace(GT, width=w) for w in (0.7, 1.4, 2.0))]
+    assert times[0] < times[1] < times[2]
 
 
 @pytest.mark.parametrize("n_ctrl", [12, 40, 96])
 def test_lap_time_respects_budget_and_bounds(n_ctrl):
     track = build_track(*load_track_csv("data/tracks/spa.csv"))
-    s_ctrl, alphas = optimize_lap_time(track, GT, n_ctrl=n_ctrl, margin=1.0)
+    s_ctrl, alphas = optimize_lap_time(track, replace(GT, width=2.0), n_ctrl=n_ctrl)
     assert 3 <= len(s_ctrl) <= n_ctrl
     assert np.all(np.diff(s_ctrl) > 0)
     w_right, w_left = track.widths_at(s_ctrl)

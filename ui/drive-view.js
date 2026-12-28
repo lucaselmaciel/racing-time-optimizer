@@ -56,6 +56,7 @@ class DriveView {
   }
 
   setVehicle(vehicle) {
+    this.width = vehicle.width;
     const shape = carShapeFor(vehicle);
     if (shape === this.shape) return;
     this.shape = shape;
@@ -123,7 +124,9 @@ class DriveView {
     const { along, lateral } = this.smooth;
     const roll = car.lean ? -Math.atan(lateral / GRAVITY) : (car.roll * lateral) / GRAVITY;
     const pitch = (-car.pitch * along) / GRAVITY;
-    const place = multiply(translation(pose.x, pose.y, 0), rotation("z", pose.heading));
+    // O desenho ganha a largura do veículo: é ela que o cálculo mantém dentro da pista.
+    const heading = multiply(rotation("z", pose.heading), widen((this.width || car.width) / car.width));
+    const place = multiply(translation(pose.x, pose.y, 0), heading);
     const chassis = multiply(place, multiply(rotation("x", roll), rotation("y", pitch)));
     const steer = Math.atan(this.wheelbase * pose.kappa) * (car.lean ? 0.6 : 1.5);
 

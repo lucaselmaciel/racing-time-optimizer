@@ -7,6 +7,8 @@ from pathlib import Path
 import numpy as np
 from sqlalchemy import select, text
 
+from engine.vehicle import DEFAULT_WIDTH
+
 from app import models, services
 from app.db import Base, SessionLocal, engine
 
@@ -26,20 +28,22 @@ VEHICLES = [
         cl_a=3.5,
         crr=0.012,
         v_max=95.0,
+        width=2.0,
     ),
     # Calibrada com as voltas da pole de 2025: ver docs/telemetria/calibracao.md.
     dict(
         name="Fórmula 1 2025",
         mass=808.0,
         power=478_000.0,
-        a_accel_max=11.0,
-        a_brake_max=17.05,
+        a_accel_max=11.3,
+        a_brake_max=17.9,
         a_brake_cap=41.2,
-        a_lat_max=17.65,
-        cd_a=0.856,
-        cl_a=4.82,
+        a_lat_max=18.85,
+        cd_a=0.861,
+        cl_a=4.40,
         crr=0.012,
         v_max=100.0,
+        width=2.0,
     ),
     dict(
         name="GT (grip moderado)",
@@ -52,6 +56,7 @@ VEHICLES = [
         cl_a=1.2,
         crr=0.012,
         v_max=85.0,
+        width=2.0,
     ),
     dict(
         name="IndyCar",
@@ -64,6 +69,7 @@ VEHICLES = [
         cl_a=3.0,
         crr=0.012,
         v_max=93.0,
+        width=2.0,
     ),
     dict(
         name="Protótipo LMP (Hypercar)",
@@ -76,6 +82,7 @@ VEHICLES = [
         cl_a=3.0,
         crr=0.012,
         v_max=92.0,
+        width=2.0,
     ),
     dict(
         name="Fórmula E",
@@ -88,6 +95,7 @@ VEHICLES = [
         cl_a=1.5,
         crr=0.012,
         v_max=78.0,
+        width=1.7,
     ),
     dict(
         name="Fórmula 4",
@@ -100,6 +108,7 @@ VEHICLES = [
         cl_a=1.0,
         crr=0.012,
         v_max=58.0,
+        width=1.75,
     ),
     dict(
         name="Stock Car Brasil",
@@ -112,6 +121,7 @@ VEHICLES = [
         cl_a=0.5,
         crr=0.013,
         v_max=75.0,
+        width=1.95,
     ),
     dict(
         name="Turismo (TCR)",
@@ -124,6 +134,7 @@ VEHICLES = [
         cl_a=0.4,
         crr=0.013,
         v_max=72.0,
+        width=1.95,
     ),
     dict(
         name="MotoGP",
@@ -136,6 +147,7 @@ VEHICLES = [
         cl_a=0.1,
         crr=0.015,
         v_max=100.0,
+        width=0.7,
     ),
     dict(
         name="Kart (racing)",
@@ -148,6 +160,7 @@ VEHICLES = [
         cl_a=0.0,
         crr=0.015,
         v_max=40.0,
+        width=1.4,
     ),
     dict(
         name="Esportivo de rua",
@@ -160,6 +173,7 @@ VEHICLES = [
         cl_a=0.3,
         crr=0.012,
         v_max=92.0,
+        width=1.9,
     ),
     dict(
         name="Hatch esportivo de rua",
@@ -172,6 +186,7 @@ VEHICLES = [
         cl_a=0.0,
         crr=0.013,
         v_max=69.0,
+        width=1.8,
     ),
 ]
 
@@ -184,6 +199,9 @@ def migrate() -> None:
         ))
         conn.execute(text(
             "ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS a_brake_cap DOUBLE PRECISION"
+        ))
+        conn.execute(text(
+            f"ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS width DOUBLE PRECISION NOT NULL DEFAULT {DEFAULT_WIDTH}"
         ))
 
 

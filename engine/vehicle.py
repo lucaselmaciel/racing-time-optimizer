@@ -7,6 +7,7 @@ from scipy.optimize import brentq
 
 RHO_AIR = 1.225
 G = 9.81
+DEFAULT_WIDTH = 1.9  # carro de corrida típico (m)
 
 
 @dataclass
@@ -23,6 +24,12 @@ class Vehicle:
     v_max: float = 100.0
     # Teto da freada (m/s²), sem contar o arrasto. None: cresce sempre com o downforce.
     a_brake_cap: float | None = None
+    width: float = DEFAULT_WIDTH
+
+    @property
+    def edge_margin(self) -> float:
+        """Distância mínima do centro do carro até a borda, para ele caber inteiro na pista."""
+        return 0.5 * self.width
 
     @property
     def downforce_gain(self) -> float:
