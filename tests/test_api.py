@@ -71,7 +71,7 @@ def test_lap_time_barely_depends_on_returned_samples(client):
     assert coarse["lap_time"] == pytest.approx(fine["lap_time"], rel=0.003)
 
 
-@pytest.mark.parametrize("field, value", [("v_max", 0), ("mass", 0), ("a_brake_cap", 0), ("cd_a", -0.1), ("crr", -0.01), ("width", 0), ("width", 4.1)])
+@pytest.mark.parametrize("field, value", [("v_max", 0), ("mass", 0), ("a_brake_cap", 0), ("cd_a", -0.1), ("crr", -0.01), ("width", 0), ("width", 4.1), ("kerb_use", -0.1), ("kerb_use", 1.6)])
 def test_rejects_impossible_vehicle(client, field, value):
     for path in ("/api/laptime", "/api/optimize"):
         response = client.post(path, json=lap_payload(**{field: value}))
@@ -94,10 +94,19 @@ def test_whole_car_stays_on_track(client):
         assert reach(width) == pytest.approx(track["w_right"][index] - 0.5 * width, abs=0.05)
 
 
-def test_width_is_saved_and_has_a_default(client):
-    assert client.post("/api/vehicles", json=VEHICLE).json()["width"] == DEFAULT_WIDTH
-    saved = client.post("/api/vehicles", json={**VEHICLE, "name": "Moto", "width": 0.7}).json()
-    assert client.get(f"/api/vehicles/{saved['id']}").json()["width"] == 0.7
+def test_width_and_kerb_use_are_saved_and_have_defaults(client):
+    created = client.post("/api/vehicles", json=VEHICLE).json()
+    assert (created["width"], created["kerb_use"]) == (DEFAULT_WIDTH, 0.0)
+    saved = client.post("/api/vehicles", json={**VEHICLE, "name": "Moto", "width": 0.7, "kerb_use": 0.4}).json()
+    loaded = client.get(f"/api/vehicles/{saved['id']}").json()
+    assert (loaded["width"], loaded["kerb_use"]) == (0.7, 0.4)
+
+
+def test_track_detail_brings_the_kerbs(client):
+    track = client.get("/api/tracks/1").json()
+    for kerb in (track["kerb_right"], track["kerb_left"]):
+        assert len(kerb) == len(track["s"])
+        assert min(kerb) == 0.0 and max(kerb) == 1.0
 
 
 def test_brake_cap_is_optional_and_slows_the_lap(client):

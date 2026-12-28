@@ -40,6 +40,7 @@ class Vehicle(Base):
     v_max: Mapped[float] = mapped_column(Float, default=100.0)
     a_brake_cap: Mapped[float | None] = mapped_column(Float, default=None)
     width: Mapped[float] = mapped_column(Float, default=DEFAULT_WIDTH)
+    kerb_use: Mapped[float] = mapped_column(Float, default=0.0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

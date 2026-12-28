@@ -8,12 +8,14 @@ from app.seed import VEHICLES
 from engine import (
     Vehicle,
     build_track,
+    car_bounds,
     load_track_csv,
     optimize_lap_time,
     optimize_min_curvature,
     raceline_from_alphas,
     solve,
 )
+from engine.geometry import fill_alphas
 
 
 def test_circle_pushes_outward(circle_track):
@@ -60,7 +62,7 @@ KART = Vehicle(
 
 
 def lap_time(track, vehicle, s_ctrl, alphas):
-    return solve(vehicle, raceline_from_alphas(track, s_ctrl, alphas, margin=vehicle.edge_margin)).lap_time
+    return solve(vehicle, raceline_from_alphas(track, s_ctrl, alphas, bounds=car_bounds(track, vehicle))).lap_time
 
 
 @pytest.mark.parametrize("path", sorted(Path("data/tracks").glob("*.csv")), ids=lambda p: p.stem)
@@ -102,7 +104,7 @@ def test_tiny_car_changes_do_not_change_the_lap(name):
 def test_whole_car_stays_on_track_and_uses_all_of_it(width):
     track = build_track(*load_track_csv("data/tracks/brands_hatch.csv"))
     car = replace(GT, width=width)
-    line = raceline_from_alphas(track, *optimize_lap_time(track, car), n_samples=6000, margin=car.edge_margin)
+    line = raceline_from_alphas(track, *optimize_lap_time(track, car), n_samples=6000, bounds=car_bounds(track, car))
     x, y = track.position_at(line.station, np.zeros(len(line.station)))
     offset = np.hypot(line.x - x, line.y - y)
     w_right, w_left = track.widths_at(line.station)
@@ -110,6 +112,34 @@ def test_whole_car_stays_on_track_and_uses_all_of_it(width):
     room = np.maximum(w_right, w_left) - 0.5 * width - offset
     assert room.min() > -0.05
     assert room.min() < 0.05
+
+
+def test_car_leaves_the_track_only_over_the_kerbs():
+    track = build_track(*load_track_csv("data/tracks/spa.csv"))
+    car = replace(GT, width=2.0, kerb_use=1.0)
+    s_ctrl, alphas = optimize_lap_time(track, car)
+    offset = fill_alphas(track, s_ctrl, alphas, car_bounds(track, car))
+    over_right, over_left = offset + 1.0 - track.w_right, -offset + 1.0 - track.w_left
+    assert np.all(over_right <= track.kerb_right + 1e-6)
+    assert np.all(over_left <= track.kerb_left + 1e-6)
+    assert max(over_right.max(), over_left.max()) > 0.9  # e usa tudo o que pode
+
+
+@pytest.mark.parametrize("name", ["norisring", "shanghai"])
+def test_kerbs_never_make_the_lap_slower(name):
+    # Regressão: nos grampos mais fechados, os pontos da linha se amontoavam por cima da zebra
+    # de dentro, e a volta saía até 3,5% mais lenta.
+    track = build_track(*load_track_csv(f"data/tracks/{name}.csv"))
+    cars = [replace(GT, width=2.0, kerb_use=use) for use in (0.0, 1.0)]
+    without, with_kerbs = (lap_time(track, car, *optimize_lap_time(track, car)) for car in cars)
+    assert with_kerbs < without
+
+
+def test_one_side_of_a_narrow_car_stays_on_the_track():
+    track = build_track(*load_track_csv("data/tracks/spa.csv"))
+    lower, upper = car_bounds(track, replace(GT, width=0.7, kerb_use=1.5))
+    assert np.all(upper <= track.w_right + 0.35 + 1e-9)
+    assert np.all(lower >= -track.w_left - 0.35 - 1e-9)
 
 
 def test_wider_car_is_slower():

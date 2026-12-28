@@ -35,15 +35,16 @@ VEHICLES = [
         name="Fórmula 1 2025",
         mass=808.0,
         power=478_000.0,
-        a_accel_max=11.3,
-        a_brake_max=17.9,
+        a_accel_max=11.5,
+        a_brake_max=18.6,
         a_brake_cap=41.2,
-        a_lat_max=18.85,
-        cd_a=0.861,
-        cl_a=4.40,
+        a_lat_max=18.6,
+        cd_a=0.865,
+        cl_a=4.06,
         crr=0.012,
         v_max=100.0,
         width=2.0,
+        kerb_use=1.0,
     ),
     dict(
         name="GT (grip moderado)",
@@ -202,6 +203,9 @@ def migrate() -> None:
         ))
         conn.execute(text(
             f"ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS width DOUBLE PRECISION NOT NULL DEFAULT {DEFAULT_WIDTH}"
+        ))
+        conn.execute(text(
+            "ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS kerb_use DOUBLE PRECISION NOT NULL DEFAULT 0"
         ))
 
 

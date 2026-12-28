@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from engine import LapResult, Raceline, Track, Vehicle, build_track, raceline_from_alphas, solve
+from engine import LapResult, Raceline, Track, Vehicle, build_track, car_bounds, raceline_from_alphas, solve
 from engine.geometry import clamp_alphas
 from app import models, schemas
 
@@ -42,6 +42,7 @@ def vehicle_from_row(row: models.Vehicle) -> Vehicle:
         v_max=row.v_max,
         a_brake_cap=row.a_brake_cap,
         width=row.width,
+        kerb_use=row.kerb_use,
     )
 
 
@@ -61,9 +62,9 @@ def compute_lap(track: Track, vehicle: Vehicle, control_points: list, n_samples:
     s_ctrl = np.array(s_list)
     alphas = np.array(a_list)
     # Um traçado feito para um carro estreito é puxado para dentro quando o carro é largo.
-    margin = vehicle.edge_margin
-    alphas = clamp_alphas(track, s_ctrl, alphas, margin)
-    raceline = raceline_from_alphas(track, s_ctrl, alphas, n_samples=n_samples * _OVERSAMPLING, margin=margin)
+    bounds = car_bounds(track, vehicle)
+    alphas = clamp_alphas(track, s_ctrl, alphas, bounds)
+    raceline = raceline_from_alphas(track, s_ctrl, alphas, n_samples=n_samples * _OVERSAMPLING, bounds=bounds)
     result = solve(vehicle, raceline)
     return raceline, result
 

@@ -6,6 +6,7 @@ const GRASS = rgb("#4f7a35"), MOWN = [rgb("#5b8a3c"), rgb("#527f36")], ASPHALT =
 const KERB = [rgb("#c32026"), rgb("#ececea")], PAINTED = rgb("#e9e9e6");
 const RAIL = rgb("#a9adb1"), TRUNK = rgb("#5b4632"), LEAVES = [rgb("#3f6e33"), rgb("#4d7f38"), rgb("#356037")];
 const TRACK_STEP = 1.6; // distância entre as seções do asfalto (m)
+const KERB_WIDTH = 1.5; // o mesmo de engine/vehicle.py: a zebra cobre tudo o que um carro pode usar
 const UP = [0, 0, 1];
 
 // Bordas e direção da pista a cada `TRACK_STEP` metros, com as curvas alisadas.
@@ -16,16 +17,14 @@ function trackSections(track) {
     const u = (k / count) * n, i = Math.floor(u), f = u - i;
     const four = [(i + n - 1) % n, i % n, (i + 1) % n, (i + 2) % n];
     const at = (values, curve = smoothBetween) => curve(...four.map((j) => values[j]), f);
+    const between = (values) => values[four[1]] + f * (values[four[2]] - values[four[1]]);
     const heading = Math.atan2(at(track.y, smoothSlope), at(track.x, smoothSlope));
     sections.push({
       station: (k / count) * track.length, x: at(track.x), y: at(track.y),
       right: [Math.sin(heading), -Math.cos(heading)], heading, wRight: at(track.w_right), wLeft: at(track.w_left),
+      kerbRight: between(track.kerb_right), kerbLeft: between(track.kerb_left),
     });
   }
-  sections.forEach((section, k) => {
-    const a = sections[(k + count - 6) % count].heading, b = sections[(k + 6) % count].heading;
-    section.kappa = Math.atan2(Math.sin(b - a), Math.cos(b - a)) / (12 * TRACK_STEP);
-  });
   return sections;
 }
 
@@ -85,14 +84,11 @@ function buildScenery(track) {
   }
   for (let k = 0; k < count; k++) strip(k, (s) => -s.wLeft, (s) => s.wRight, ASPHALT, 0.22);
 
-  // Zebra por dentro de cada curva e por fora na saída dela.
-  const kerbWidth = 1.1;
+  // As zebras vêm do motor, que as usa nos limites do carro.
   for (let k = 0; k < count; k++) {
-    const here = at(k).kappa, before = at(k - 26).kappa;
-    const color = KERB[Math.floor(at(k).station / 1.9) % 2];
-    const right = here < -0.005 || before > 0.008, left = here > 0.005 || before < -0.008;
-    if (right) strip(k, (s) => s.wRight, (s) => s.wRight + kerbWidth, color, 0.1);
-    if (left) strip(k, (s) => -s.wLeft - kerbWidth, (s) => -s.wLeft, color, 0.1);
+    const a = at(k), b = at(k + 1), color = KERB[Math.floor(a.station / 1.9) % 2];
+    if (a.kerbRight + b.kerbRight > 0) strip(k, (s) => s.wRight, (s) => s.wRight + KERB_WIDTH * s.kerbRight, color, 0.1);
+    if (a.kerbLeft + b.kerbLeft > 0) strip(k, (s) => -s.wLeft - KERB_WIDTH * s.kerbLeft, (s) => -s.wLeft, color, 0.1);
   }
   for (let k = 0; k < count; k++) {
     strip(k, (s) => s.wRight - 0.28, (s) => s.wRight - 0.1, PAINTED, 0.12);

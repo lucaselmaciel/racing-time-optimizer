@@ -8,6 +8,7 @@ from scipy.optimize import brentq
 RHO_AIR = 1.225
 G = 9.81
 DEFAULT_WIDTH = 1.9  # carro de corrida típico (m)
+KERB_WIDTH = 1.5  # o máximo que um carro pode usar de zebra (m)
 
 
 @dataclass
@@ -25,6 +26,8 @@ class Vehicle:
     # Teto da freada (m/s²), sem contar o arrasto. None: cresce sempre com o downforce.
     a_brake_cap: float | None = None
     width: float = DEFAULT_WIDTH
+    # Quanto o carro pode passar da borda onde há zebra (m).
+    kerb_use: float = 0.0
 
     @property
     def edge_margin(self) -> float:

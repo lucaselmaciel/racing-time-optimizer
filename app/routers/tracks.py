@@ -34,4 +34,6 @@ def get_track(track_id: int, db: Session = Depends(get_db)):
         w_left=t.w_left.tolist(),
         normal_x=t.normal_x.tolist(),
         normal_y=t.normal_y.tolist(),
+        kerb_right=t.kerb_right.tolist(),
+        kerb_left=t.kerb_left.tolist(),
     )
