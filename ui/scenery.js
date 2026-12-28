@@ -180,9 +180,9 @@ function lineColor(along) {
   return LINE_HOLD.map((c, i) => c + Math.abs(level) * (target[i] - c));
 }
 
-// O traçado pintado no asfalto, colorido pelo que o carro faz em cada ponto.
-function buildLine(motion, trackLength) {
-  const line = new MeshBuilder(), half = 0.16;
+// O traçado pintado no asfalto. `colorAt` recebe a aceleração em cada ponto.
+function buildLine(motion, trackLength, { half = 0.16, colorAt = lineColor, dashed = false } = {}) {
+  const line = new MeshBuilder();
   const steps = Math.min(Math.max(Math.round(trackLength / motion.x.length / 2.5), 1), 8), n = motion.x.length;
   const row = (i, f) => {
     const four = [(i + n - 1) % n, i, (i + 1) % n, (i + 2) % n];
@@ -191,11 +191,12 @@ function buildLine(motion, trackLength) {
     const [x, y] = [at(motion.x, smoothBetween), at(motion.y, smoothBetween)];
     return {
       right: [x + half * slope[1], y - half * slope[0], 0], left: [x - half * slope[1], y + half * slope[0], 0],
-      color: lineColor(motion.along[i] + f * (motion.along[(i + 1) % n] - motion.along[i])),
+      color: colorAt(motion.along[i] + f * (motion.along[(i + 1) % n] - motion.along[i])),
     };
   };
   for (let i = 0; i < n; i++) {
     for (let step = 0; step < steps; step++) {
+      if (dashed && (i * steps + step) % 4 > 1) continue;
       const a = row(i, step / steps), b = row(i, (step + 1) / steps);
       const corners = [[a.right, a.color], [b.right, b.color], [b.left, b.color], [a.right, a.color], [b.left, b.color], [a.left, a.color]];
       for (const [p, color] of corners) line.vertex(p, UP, color, 0);

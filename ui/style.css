@@ -66,6 +66,8 @@ main {
   stroke: #0d0d0d;
   stroke-width: 1.5;
 }
+/* Só o contorno, para não se confundir com a seta do carro atual. */
+.ghost-marker { fill: var(--surface); stroke: #f0ab22; stroke-width: 2; }
 
 .drive-wrap {
   position: relative;
@@ -91,10 +93,15 @@ main {
 .drive-hud { position: absolute; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
 .drive-time, .drive-gauges { position: absolute; background: rgba(13, 13, 13, 0.72); border-radius: 8px; }
 .drive-time { top: 10px; left: 10px; padding: 5px 10px; font-size: 16px; font-weight: 600; }
+.drive-gap { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
+.drive-gap b { font-size: 14px; }
+.drive-gap .ahead { color: #6da7ec; }
+.drive-gap .behind { color: #f0ab22; }
 .drive-gauges { right: 10px; bottom: 10px; display: flex; align-items: center; gap: 12px; padding: 8px 14px 8px 10px; }
 .drive-speed { display: grid; grid-template-columns: auto auto; column-gap: 6px; align-items: baseline; color: var(--text-secondary); font-size: 12px; }
 .drive-speed b { min-width: 76px; text-align: right; font-size: 40px; line-height: 1; color: var(--text-primary); }
-.drive-speed #drive-g { grid-column: 1 / -1; text-align: right; margin-top: 4px; }
+.drive-speed #drive-g, .drive-speed #drive-ghost-speed { grid-column: 1 / -1; text-align: right; margin-top: 4px; }
+#drive-ghost-speed { color: #f0ab22; }
 .g-meter { width: 64px; height: 64px; fill: none; stroke: rgba(255, 255, 255, 0.28); }
 .g-meter .g-dot { fill: #ffffff; stroke: none; }
 

@@ -22,6 +22,7 @@
         <div>
           <div class="track-wrap">
             <canvas id="track-canvas"></canvas>
+            <svg id="ghost-marker" class="car-marker ghost-marker" viewBox="-10 -10 20 20" hidden><path d="M 9 0 L -7 6 L -4 0 L -7 -6 Z"/></svg>
             <svg id="car-marker" class="car-marker" viewBox="-10 -10 20 20" hidden><path d="M 9 0 L -7 6 L -4 0 L -7 -6 Z"/></svg>
             <div class="zoom-controls">
               <button id="zoom-in" title="Aproximar">+</button>
@@ -36,14 +37,17 @@
             <canvas id="drive-canvas"></canvas>
             <p class="drive-message" id="drive-message">Defina ao menos 3 pontos de controle para ver o carro na pista.</p>
             <div id="drive-hud" class="drive-hud" hidden>
-              <span class="drive-time" id="drive-time"></span>
+              <div class="drive-time">
+                <span id="drive-time"></span>
+                <span class="drive-gap" id="drive-gap" hidden><b id="drive-gap-value"></b> <span id="drive-gap-since"></span></span>
+              </div>
               <div class="drive-gauges">
                 <svg class="g-meter" viewBox="-32 -32 64 64" role="img" aria-label="Força G">
                   <title>Força G sentida: freada para cima, aceleração para baixo, curvas para os lados</title>
                   <circle r="30"/><circle r="15"/><path d="M -30 0 H 30 M 0 -30 V 30"/>
                   <circle id="g-dot" class="g-dot" r="4.5"/>
                 </svg>
-                <div class="drive-speed"><b id="drive-speed"></b><span>km/h</span><span id="drive-g"></span></div>
+                <div class="drive-speed"><b id="drive-speed"></b><span>km/h</span><span id="drive-g"></span><span id="drive-ghost-speed" hidden></span></div>
               </div>
             </div>
             <div class="drive-controls">
@@ -51,7 +55,7 @@
               <button id="drive-camera"></button>
             </div>
           </div>
-          <p class="hint">Linha no asfalto: <i class="swatch line-accelerate"></i> acelera · <i class="swatch line-hold"></i> mantém · <i class="swatch line-brake"></i> freia. Clique no gráfico de velocidade para levar o carro até o ponto.</p>
+          <p class="hint">Linha no asfalto: <i class="swatch line-accelerate"></i> acelera · <i class="swatch line-hold"></i> mantém · <i class="swatch line-brake"></i> freia. Clique no gráfico de velocidade para levar o carro até o ponto.<span id="ghost-hint" hidden> O carro translúcido e a linha tracejada são a referência: o clique põe os dois carros juntos naquele ponto.</span></p>
         </div>
       </div>
       <div class="chart-panel">

@@ -53,6 +53,13 @@ function timeAtStation(motion, station) {
   return motion.time[i] + Math.min(Math.max(f, 0), 1) * (motion.time[i + 1] - motion.time[i]);
 }
 
+// Diferença de tempo para outra volta no mesmo ponto da pista, com o mesmo sinal de
+// `compareLaps`: negativo é estar na frente. `offset` é quanto o relógio da outra está
+// adiantado, para as duas passarem juntas por um ponto escolhido.
+function gapTo(motion, clock, other, offset) {
+  return clock + offset - timeAtStation(other, poseAt(motion, clock).station);
+}
+
 // Posição, direção e acelerações do carro no instante `time` (s); a volta recomeça no fim.
 function poseAt(motion, time) {
   const n = motion.x.length;

@@ -9,10 +9,10 @@ const vm = require("node:vm");
 
 // Os arquivos da tela são scripts comuns, que dividem o mesmo escopo global.
 const ui = join(__dirname, "..", "..", "ui");
-const source = ["lap-motion.js", "gl.js", "car-models.js", "scenery.js"]
+const source = ["compare.js", "lap-motion.js", "gl.js", "car-models.js", "scenery.js"]
   .map((name) => readFileSync(join(ui, name), "utf8").replace('"use strict";', "")).join("\n");
-const { buildMotion, poseAt, timeAtStation, carShapeFor, CAR_SHAPES, buildScenery, trackSections, clearanceFinder } = vm.runInThisContext(
-  `(() => { ${source}\nreturn { buildMotion, poseAt, timeAtStation, carShapeFor, CAR_SHAPES, buildScenery, trackSections, clearanceFinder }; })()`);
+const { buildMotion, buildLine, poseAt, timeAtStation, gapTo, compareLaps, carShapeFor, CAR_SHAPES, buildScenery, trackSections, clearanceFinder } = vm.runInThisContext(
+  `(() => { ${source}\nreturn { buildMotion, buildLine, poseAt, timeAtStation, gapTo, compareLaps, carShapeFor, CAR_SHAPES, buildScenery, trackSections, clearanceFinder }; })()`);
 
 const RADIUS = 100, SAMPLES = 400, LENGTH = 2 * Math.PI * RADIUS;
 
@@ -66,6 +66,26 @@ test("finds the time of a place on the track and back", () => {
   for (const station of [0, 12.3, 0.4 * LENGTH, LENGTH - 0.1]) {
     closeTo(poseAt(motion, timeAtStation(motion, station)).station, station, 0.05, "station");
   }
+});
+
+test("the gap to the ghost matches the comparison chart", () => {
+  const lap = circleLap((a) => 42 + 15 * Math.sin(a)), other = circleLap((a) => 40 + 12 * Math.sin(a + 0.4));
+  const { station, delta } = compareLaps(lap, other, LENGTH);
+  const motion = buildMotion(lap, LENGTH), ghost = buildMotion(other, LENGTH);
+  const gapAt = (i, offset) => gapTo(motion, timeAtStation(motion, station[i]), ghost, offset);
+  assert.ok(Math.abs(delta[300]) > 0.1);
+  for (const i of [10, 150, 300, 390]) closeTo(gapAt(i, 0), delta[i], 1e-3, "since the start");
+
+  // Juntos num ponto do meio da volta: dali em diante conta só o que muda depois dele.
+  const meet = 120, offset = timeAtStation(ghost, station[meet]) - timeAtStation(motion, station[meet]);
+  closeTo(gapAt(meet, offset), 0, 1e-6, "at the meeting point");
+  for (const i of [150, 300, 390]) closeTo(gapAt(i, offset), delta[i] - delta[meet], 1e-3, "since the meeting point");
+});
+
+test("the reference line is dashed", () => {
+  const motion = buildMotion(circleLap(() => 40), LENGTH);
+  const solid = buildLine(motion, LENGTH).data.length, dashed = buildLine(motion, LENGTH, { dashed: true }).data.length;
+  assert.equal(dashed, solid / 2);
 });
 
 test("every seeded vehicle gets its own kind of car", () => {
