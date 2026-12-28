@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from app.seed import VEHICLES
 from engine import (
     Vehicle,
     build_track,
@@ -78,6 +79,32 @@ def test_each_car_is_faster_on_its_own_line():
     kart_line = optimize_lap_time(track, KART)
     assert lap_time(track, FORMULA, *formula_line) < lap_time(track, FORMULA, *kart_line) - 1.0
     assert lap_time(track, KART, *kart_line) < lap_time(track, KART, *formula_line)
+
+
+@pytest.mark.parametrize("name", ["melbourne", "silverstone", "spielberg"])
+def test_tiny_car_changes_do_not_change_the_lap(name):
+    # Mudar o carro em até 0,5% quase não muda a melhor linha. Antes, a busca travava em
+    # pontos diferentes, e estas pistas variavam cerca de 1%.
+    track = build_track(*load_track_csv(f"data/tracks/{name}.csv"))
+    car = Vehicle(**next(spec for spec in VEHICLES if spec["name"] == "Fórmula 1 2025"))
+    times = [lap_time(track, car, *optimize_lap_time(track, car))]
+    for seed in range(4):
+        rng = np.random.default_rng(seed)
+        nudged = replace(car, **{
+            field: getattr(car, field) * (1.0 + 5e-3 * rng.uniform(-1.0, 1.0))
+            for field in ("mass", "power", "a_accel_max", "a_brake_max", "a_lat_max", "cd_a")
+        })
+        times.append(lap_time(track, car, *optimize_lap_time(track, nudged)))
+    assert max(times) < 1.0025 * min(times)
+
+
+def test_margin_below_the_drawn_one_changes_nothing():
+    # A linha nunca é desenhada a menos de EDGE_MARGIN da borda.
+    track = build_track(*load_track_csv("data/tracks/spa.csv"))
+    s_default, default = optimize_lap_time(track, GT)
+    s_zero, zero = optimize_lap_time(track, GT, margin=0.0)
+    assert np.array_equal(s_zero, s_default)
+    assert np.array_equal(zero, default)
 
 
 @pytest.mark.parametrize("n_ctrl", [12, 40, 96])

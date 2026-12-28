@@ -129,3 +129,17 @@ def test_brake_cap_limits_only_hard_braking():
     assert capped.brake_available(speeds, 0.0)[0] == free.brake_available(speeds, 0.0)[0]
     assert capped.brake_available(speeds, 0.0)[1] == pytest.approx(30.0)
     assert free.brake_available(speeds, 0.0)[1] > 50.0
+
+
+def test_flat_out_lap_stays_at_the_speed_the_engine_sustains(circle_track):
+    # Nenhuma curva limita este carro: só o arrasto segura a velocidade, bem abaixo de v_max.
+    vehicle = make_vehicle(a_lat_max=200.0, cd_a=1.5, crr=0.01, v_max=140.0)
+    result = solve(vehicle, centerline_raceline(circle_track))
+    resistance = float(vehicle.drag_decel(result.v[0])) * vehicle.mass
+    assert np.ptp(result.v) < 1e-6
+    assert result.v[0] < 0.9 * vehicle.v_max
+    assert resistance * result.v[0] == pytest.approx(vehicle.power, rel=1e-6)
+
+
+def test_top_speed_is_v_max_when_power_is_left_over():
+    assert make_vehicle(cd_a=0.1, v_max=50.0).top_speed == 50.0

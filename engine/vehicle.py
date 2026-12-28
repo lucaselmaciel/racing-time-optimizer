@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.optimize import brentq
 
 RHO_AIR = 1.225
 G = 9.81
@@ -30,6 +31,19 @@ class Vehicle:
     @property
     def drag_gain(self) -> float:
         return 0.5 * RHO_AIR * self.cd_a / self.mass
+
+    @property
+    def top_speed(self) -> float:
+        """Velocidade em que a potência só empata com o arrasto, limitada a `v_max`."""
+        rolling = self.crr * G
+
+        def missing_power(v: float) -> float:
+            resistance = self.drag_gain * v**2 + rolling * (1.0 + self.downforce_gain * v**2)
+            return resistance * v - self.power / self.mass
+
+        if missing_power(self.v_max) <= 0.0:
+            return self.v_max
+        return float(brentq(missing_power, 0.0, self.v_max))
 
     def load_factor(self, v: np.ndarray) -> np.ndarray:
         return 1.0 + self.downforce_gain * np.asarray(v) ** 2
