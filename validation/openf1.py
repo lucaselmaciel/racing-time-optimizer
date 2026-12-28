@@ -58,10 +58,24 @@ class PoleLap:
     drs_open: np.ndarray
     position_time: np.ndarray
     position: np.ndarray  # x, y, z em metros
+    sectors: np.ndarray  # tempo oficial de cada setor
+    sector_speeds: np.ndarray  # velocidade oficial no fim dos setores 1 e 2 (m/s)
+
+
+# O que fica guardado da volta, além da telemetria.
+_LAP_FIELDS = (
+    "date_start", "lap_duration", "duration_sector_1", "duration_sector_2", "duration_sector_3", "i1_speed", "i2_speed",
+)
 
 
 def _cache_file(track_name: str) -> Path:
     return CACHE_DIR / f"{track_name}_{SEASON}.json"
+
+
+def _is_cached(track_name: str) -> bool:
+    """Falso também para os arquivos antigos, sem os setores."""
+    file = _cache_file(track_name)
+    return file.exists() and set(_LAP_FIELDS) <= set(json.loads(file.read_text(encoding="utf-8"))["lap"])
 
 
 def _get(client: httpx.Client, path: str) -> list:
@@ -94,7 +108,7 @@ def _download(client: httpx.Client, session_key: int) -> dict:
         (start + timedelta(seconds=pole_time + _MARGIN)).isoformat(),
     ).replace("+", "%2B")
     return dict(
-        lap=dict(date_start=lap["date_start"], lap_duration=pole_time),
+        lap={field: lap[field] for field in _LAP_FIELDS},
         rain_minutes=sum(1 for w in _get(client, f"/weather?session_key={session_key}") if w["rainfall"]),
         car=_get(client, f"/car_data?{window}"),
         location=_get(client, f"/location?{window}"),
@@ -102,7 +116,7 @@ def _download(client: httpx.Client, session_key: int) -> dict:
 
 
 def download_missing() -> None:
-    missing = {circuit: name for name, circuit in CIRCUITS.items() if not _cache_file(name).exists()}
+    missing = {circuit: name for name, circuit in CIRCUITS.items() if not _is_cached(name)}
     if not missing:
         return
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -127,6 +141,7 @@ def load_pole_lap(track_name: str) -> PoleLap:
 
     car_time, car = by_time(data["car"])
     position_time, location = by_time(data["location"])
+    official = data["lap"]
     return PoleLap(
         lap_time=data["lap"]["lap_duration"],
         rain=data["rain_minutes"] > 0,
@@ -138,6 +153,8 @@ def load_pole_lap(track_name: str) -> PoleLap:
         position_time=position_time,
         # A OpenF1 informa a posição em décimos de metro.
         position=np.array([[row["x"], row["y"], row["z"]] for row in location]) / 10.0,
+        sectors=np.array([official[f"duration_sector_{k}"] for k in (1, 2, 3)]),
+        sector_speeds=np.array([official["i1_speed"], official["i2_speed"]]) / 3.6,
     )
 
 

@@ -160,23 +160,25 @@ test("trees and rails stay off the track, even where two stretches run close", (
 });
 
 test("sectors add up to the lap time and the gap on screen", () => {
-  const ends = [0.3 * LENGTH, 0.72 * LENGTH, LENGTH];
   const hundredths = (values) => values.reduce((sum, value) => sum + Math.round(value * 100), 0);
-  for (let k = 0; k < 50; k++) {
+  // Começando no início do mapa, pouco depois dele e no fim da volta.
+  const layouts = [[0, 0.3, 0.72], [0.02, 0.4, 0.7], [0.95, 0.38, 0.73]].map((starts) => starts.map((f) => f * LENGTH));
+  for (let k = 0; k < 51; k++) {
     const lap = circleLap((a) => 40 + 0.13 * k + 15 * Math.sin(a));
     const reference = circleLap((a) => 39 + 0.07 * k + 17 * Math.sin(a + 0.2));
     const closed = closeLap(lap, LENGTH), comparison = compareLaps(lap, reference, LENGTH);
-    const times = sectorSplits(closed.station, closed.time, ends);
-    const deltas = sectorSplits(comparison.station, comparison.delta, ends);
+    const starts = layouts[k % layouts.length];
+    const times = sectorSplits(closed.station, closed.time, starts);
+    const deltas = sectorSplits(comparison.station, comparison.delta, starts);
     assert.equal(hundredths(times), Math.round(lap.lap_time * 100));
     assert.equal(hundredths(deltas), Math.round((lap.lap_time - reference.lap_time) * 100));
 
     const motion = buildMotion(lap, LENGTH), other = buildMotion(reference, LENGTH);
-    ends.forEach((end, i) => {
-      const start = i > 0 ? ends[i - 1] : 0;
-      const spent = (m) => timeAtStation(m, end) - timeAtStation(m, start);
-      closeTo(times[i], spent(motion), 0.0101, `time in sector ${i + 1}`);
-      closeTo(deltas[i], spent(motion) - spent(other), 0.0101, `gap in sector ${i + 1}`);
+    starts.forEach((start, i) => {
+      const end = starts[(i + 1) % 3];
+      const spent = (m) => timeAtStation(m, end) - timeAtStation(m, start) + (end < start ? m.lapTime : 0);
+      closeTo(times[i], spent(motion), 0.0151, `time in sector ${i + 1}`);
+      closeTo(deltas[i], spent(motion) - spent(other), 0.0151, `gap in sector ${i + 1}`);
     });
   }
 });

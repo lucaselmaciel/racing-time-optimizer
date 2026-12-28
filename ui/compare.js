@@ -41,12 +41,17 @@ function compareLaps(current, reference, trackLength) {
   };
 }
 
-// Quanto de `accumulated` (tempo ou diferença, em s) cabe a cada setor; `ends` é onde eles
-// terminam. O arredondamento é no acumulado: assim a soma dos setores, em centésimos, é
-// igual ao total que a tela mostra.
-function sectorSplits(station, accumulated, ends) {
-  const hundredths = resample(station, accumulated, ends).map((value) => Math.round(value * 100));
-  return hundredths.map((value, i) => (value - (i > 0 ? hundredths[i - 1] : 0)) / 100);
+// Quanto de `accumulated` (tempo ou diferença, em s) cabe a cada setor; `starts` é onde eles
+// começam. Um setor pode começar no fim da volta e passar pelo início dela. O arredondamento
+// é no acumulado: assim a soma dos setores, em centésimos, é igual ao total que a tela mostra.
+function sectorSplits(station, accumulated, starts) {
+  const hundredths = (value) => Math.round(value * 100);
+  const at = starts.map((start) => hundredths(resample(station, accumulated, [start])[0]));
+  const total = hundredths(accumulated[accumulated.length - 1]);
+  return starts.map((start, i) => {
+    const next = (i + 1) % starts.length;
+    return (at[next] - at[i] + (starts[next] <= start ? total : 0)) / 100;
+  });
 }
 
 // Quanto da diferença nasce em cada curva: [{station, delta}], com station no ponto mais

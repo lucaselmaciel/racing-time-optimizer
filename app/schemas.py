@@ -14,6 +14,11 @@ class TrackSummary(BaseModel):
     length: float
 
 
+class OfficialSectors(BaseModel):
+    season: int
+    pole: list[float] = Field(description="tempo de cada setor na volta da pole, em segundos")
+
+
 class TrackDetail(BaseModel):
     id: int
     name: str
@@ -29,8 +34,10 @@ class TrackDetail(BaseModel):
     # Zebra em cada borda: de 0 (sem) a 1 (com).
     kerb_right: list[float]
     kerb_left: list[float]
-    # Onde começa cada um dos três setores (m).
+    # Onde começa cada um dos três setores (m). O primeiro pode começar no fim da volta e
+    # passar pelo início do mapa.
     sector_starts: list[float]
+    official_sectors: OfficialSectors | None = Field(description="nulo quando as divisas são estimadas")
 
 
 class VehicleIn(BaseModel):

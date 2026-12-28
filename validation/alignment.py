@@ -9,11 +9,15 @@ from scipy.interpolate import PchipInterpolator
 from engine import Track
 from validation.openf1 import PoleLap
 
+# Até onde procurar o carro, para cada lado de onde a distância percorrida o põe (m).
+_SEARCH_REACH = 200.0
+
 
 @dataclass
 class RealSpeed:
     station: np.ndarray  # posição na linha central (m)
     speed: np.ndarray  # m/s
+    time: np.ndarray  # segundos desde a linha de chegada
     beyond_edge: float  # o máximo que a volta passa da borda do mapa (m); negativo: não passa
 
 
@@ -73,17 +77,26 @@ def fit_to_track(track: Track, lap: PoleLap) -> tuple[np.ndarray, float]:
 def real_speed_on_track(track: Track, lap: PoleLap, step: float = 5.0) -> RealSpeed:
     """Velocidade real a cada `step` metros da linha central."""
     positions, beyond_edge = fit_to_track(track, lap)
-    center = track.x + 1j * track.y
-    node = np.abs(positions[:, None] - center[None, :]).argmin(axis=1)
-    tangent = -track.normal_y[node] + 1j * track.normal_x[node]
-    station = track.s[node] + ((positions - center[node]) * np.conj(tangent)).real
-    station = np.unwrap(station, period=track.length)
 
     # A distância integrada da velocidade é suave, mas deriva; a posição não deriva, mas
     # tem ruído. A distância dá a forma, e a posição corrige a deriva.
     clock = np.linspace(-2.0, lap.lap_time + 2.0, 4000)
     speed = PchipInterpolator(lap.car_time, lap.speed)(clock)
     distance = np.concatenate(([0.0], np.cumsum(0.5 * (speed[1:] + speed[:-1]) * np.diff(clock))))
+
+    # A distância também diz em que trecho procurar: onde a pista cruza a si mesma, o ponto
+    # mais próximo pode ser do outro trecho.
+    center = track.x + 1j * track.y
+    away = np.abs(positions[:, None] - center[None, :])
+    start, end = np.interp([0.0, lap.lap_time], clock, distance)
+    expected = np.interp(lap.position_time, clock, distance) * track.length / (end - start)
+    turn = 2j * np.pi / track.length
+    expected += np.angle(np.exp(turn * (track.s[away.argmin(axis=1)] - expected)).mean()) / turn.imag
+    gap = np.angle(np.exp(turn * (track.s[None, :] - expected[:, None]))) / turn.imag
+    node = np.where(np.abs(gap) < _SEARCH_REACH, away, np.inf).argmin(axis=1)
+    tangent = -track.normal_y[node] + 1j * track.normal_x[node]
+    station = track.s[node] + ((positions - center[node]) * np.conj(tangent)).real
+    station = np.unwrap(station, period=track.length)
 
     def drift(lag: float):
         """Quanto a posição se afasta da distância integrada, com a posição atrasada em `lag`."""
@@ -105,7 +118,7 @@ def real_speed_on_track(track: Track, lap: PoleLap, step: float = 5.0) -> RealSp
     grid = np.arange(0.0, track.length, step)
     start = np.interp(0.0, clock, station_at)
     when = np.interp(start + (grid - start) % track.length, station_at, clock)
-    return RealSpeed(station=grid, speed=np.interp(when, clock, speed), beyond_edge=beyond_edge)
+    return RealSpeed(station=grid, speed=np.interp(when, clock, speed), time=when, beyond_edge=beyond_edge)
 
 
 def slowest_points(speed: np.ndarray, min_drop: float = 8.0) -> np.ndarray:

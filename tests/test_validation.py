@@ -1,5 +1,6 @@
 import json
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -7,9 +8,11 @@ import pytest
 from app.seed import VEHICLES
 from engine import Vehicle, build_track, load_track_csv, optimize_min_curvature, raceline_from_alphas, solve
 from validation import openf1
+from app.sectors import OFFICIAL_SECTORS
 from validation.alignment import real_speed_on_track, slowest_points
 from validation.calibrate import START, cornering_grip, fit_cornering_grip, fit_straight_line
-from validation.comparison import MAX_BEYOND_EDGE, longitudinal_samples
+from validation.comparison import MAX_BEYOND_EDGE, longitudinal_samples, sector_times
+from validation.sectors import clock_lag, official_starts
 
 
 FORMULA = Vehicle(**VEHICLES[0])
@@ -26,11 +29,16 @@ def simulated(suzuka):
     return line, solve(FORMULA, line)
 
 
-def fake_pole_lap(line, result, start=400.0, lag=0.15, detour=0.0):
+SUZUKA_LENGTH = build_track(*load_track_csv("data/tracks/suzuka.csv")).length
+# Onde a velocidade muda depressa, para ela localizar as divisas no tempo.
+SECTOR_STARTS = np.array([5700.0, 2150.0, 4650.0])
+
+
+def fake_pole_lap(line, result, start=SECTOR_STARTS[0], lag=0.15, detour=0.0, late=0.0):
     """Volta do modelo como a OpenF1 a entregaria: ~4 amostras por segundo, outro sistema de
-    coordenadas, largada em outro ponto e os dois canais fora de sincronia."""
+    coordenadas, largada em outro ponto e os dois canais fora de sincronia. O relógio da volta atrasa `late`."""
     rng = np.random.default_rng(0)
-    offset = np.interp(start, line.station, result.time)
+    offset = np.interp(start, line.station, result.time) + late
 
     def at(clock, values):
         return np.interp((clock + offset) % result.lap_time, result.time, values, period=result.lap_time)
@@ -53,6 +61,8 @@ def fake_pole_lap(line, result, start=400.0, lag=0.15, detour=0.0):
         drs_open=np.zeros(len(car_time), dtype=bool),
         position_time=position_time,
         position=np.column_stack([z.real + noise[:, 0], z.imag + noise[:, 1], np.zeros(len(z))]),
+        sectors=sector_times(line.station, result.time, result.lap_time, SUZUKA_LENGTH, SECTOR_STARTS),
+        sector_speeds=np.interp(SECTOR_STARTS[1:], line.station, result.v),
     )
 
 
@@ -127,14 +137,59 @@ def test_reads_cached_lap(tmp_path, monkeypatch):
     car = dict(date="2025-04-05T06:00:01.500000+00:00", speed=180, throttle=99, brake=0, drs=12)
     place = dict(date="2025-04-05T06:00:02+00:00", x=10, y=-20, z=30)
     data = dict(
-        lap=dict(date_start="2025-04-05T06:00:00+00:00", lap_duration=86.983),
+        lap=dict(
+            date_start="2025-04-05T06:00:00+00:00", lap_duration=86.983, duration_sector_1=30.387,
+            duration_sector_2=39.355, duration_sector_3=17.241, i1_speed=288, i2_speed=306,
+        ),
         rain_minutes=0,
         car=[car, dict(car, date="2025-04-05T06:00:00.500000+00:00", speed=90, drs=None), car],
         location=[place],
     )
     (tmp_path / f"suzuka_{openf1.SEASON}.json").write_text(json.dumps(data), encoding="utf-8")
+    assert openf1._is_cached("suzuka") and not openf1._is_cached("spa")
     lap = openf1.load_pole_lap("suzuka")
+    assert lap.sectors.sum() == pytest.approx(lap.lap_time)
+    assert lap.sector_speeds.tolist() == [80.0, 85.0]
     assert lap.car_time.tolist() == [0.5, 1.5]
     assert lap.speed.tolist() == [25.0, 50.0]
     assert lap.drs_open.tolist() == [False, True]
     assert lap.position.tolist() == [[1.0, -2.0, 3.0]]
+
+
+def test_old_cache_without_sectors_is_downloaded_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(openf1, "CACHE_DIR", tmp_path)
+    old = dict(lap=dict(date_start="2025-04-05T06:00:00+00:00", lap_duration=86.983))
+    (tmp_path / f"suzuka_{openf1.SEASON}.json").write_text(json.dumps(old), encoding="utf-8")
+    assert not openf1._is_cached("suzuka")
+
+
+@pytest.mark.parametrize("late", [0.0, 0.5])
+def test_finds_the_sector_boundaries_despite_the_clock_lag(suzuka, simulated, late):
+    lap = fake_pole_lap(*simulated, late=late)
+    lag, error = clock_lag([lap])
+    assert lag == pytest.approx(late, abs=0.05)
+    assert error * 3.6 < 2.0
+    starts = official_starts(suzuka, real_speed_on_track(suzuka, lap), lap, lag)
+    assert np.abs(starts - SECTOR_STARTS).max() < 6.0
+
+
+def test_sector_times_wrap_around_the_start_of_the_map():
+    # Volta de 100 m a 10 m/s; o primeiro setor vai dos 90 m aos 30 m da volta seguinte.
+    station = np.arange(0.0, 100.0, 5.0)
+    times = sector_times(station, station / 10.0, 10.0, 100.0, np.array([90.0, 30.0, 60.0]))
+    assert times.tolist() == pytest.approx([4.0, 3.0, 3.0])
+
+
+def test_official_sectors_fit_the_tracks():
+    lengths = {
+        path.stem.replace("_", " ").title(): build_track(*load_track_csv(path)).length
+        for path in sorted(Path("data/tracks").glob("*.csv"))
+    }
+    assert len(OFFICIAL_SECTORS) == 11
+    for name, sectors in OFFICIAL_SECTORS.items():
+        share = np.diff(sectors["starts"], append=sectors["starts"][0]) % lengths[name] / lengths[name]
+        assert share.sum() == pytest.approx(1.0), name
+        assert share.min() > 0.15 and share.max() < 0.55, name
+        # A linha de chegada fica perto do início do mapa.
+        assert min(sectors["starts"][0], lengths[name] - sectors["starts"][0]) < 0.06 * lengths[name], name
+        assert len(sectors["pole"]) == 3 and 55.0 < sum(sectors["pole"]) < 110.0, name

@@ -178,6 +178,7 @@ main {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  align-content: flex-start;
   column-gap: 8px;
   min-width: 0;
   padding: 4px 8px;
@@ -190,6 +191,12 @@ main {
   border-left: 1px solid var(--baseline);
   border-radius: 0;
 }
+/* A primeira coluna e a última são as pontas do eixo. A última já é do setor 1 seguinte, e só
+   aparece quando a linha de chegada fica bem antes do início do mapa. */
+.sector-rest { grid-column: 5; padding: 7px 0 0 4px; overflow: hidden; font-size: 12px; color: var(--muted); }
+.sectors button:nth-child(1) { grid-column: 2; }
+.sectors button:nth-child(2) { grid-column: 3; }
+.sectors button:nth-child(3) { grid-column: 4; border-right: 1px solid var(--baseline); }
 .sectors button:hover:enabled { background: #242423; }
 .sectors button:disabled { opacity: 1; }
 .sectors b { font-size: 16px; color: var(--text-primary); }
