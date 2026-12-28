@@ -67,6 +67,7 @@ const trackCanvas = document.getElementById("track-canvas");
 const speedCanvas = document.getElementById("speed-canvas");
 const deltaCanvas = document.getElementById("delta-canvas");
 const tooltip = document.getElementById("chart-tooltip");
+const sectorButtons = [...document.querySelectorAll("#sectors button")];
 let view = { scale: 1, ox: 0, oy: 0, fitScale: 1 };
 let pan = null; // {startX, startY, ox, oy} durante arrasto com botão direito
 
@@ -281,15 +282,32 @@ function drawTrack() {
     drawDot(ctx, ...toScreen(state.lap.x[i], state.lap.y[i]), "#ffffff");
   }
 
-  // Linha de largada.
-  const [sx0, sy0] = toScreen(t.x[0] - t.w_left[0] * t.normal_x[0], t.y[0] - t.w_left[0] * t.normal_y[0]);
-  const [sx1, sy1] = toScreen(t.x[0] + t.w_right[0] * t.normal_x[0], t.y[0] + t.w_right[0] * t.normal_y[0]);
-  ctx.beginPath();
-  ctx.moveTo(sx0, sy0);
-  ctx.lineTo(sx1, sy1);
+  // Começo de cada setor; o primeiro é a linha de largada.
   ctx.strokeStyle = COLOR_MUTED;
+  ctx.fillStyle = COLOR_TEXT;
   ctx.lineWidth = 2;
-  ctx.stroke();
+  ctx.font = "600 11px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  t.sector_starts.forEach((start, sector) => {
+    const i = trackIndexAtS(start);
+    // `beyond` em pixels: o traço passa da borda, para aparecer também com a pista inteira na tela.
+    const across = (offset, beyond) => {
+      const [x, y] = toScreen(t.x[i] + offset * t.normal_x[i], t.y[i] + offset * t.normal_y[i]);
+      return [x + beyond * t.normal_x[i], y - beyond * t.normal_y[i]];
+    };
+    ctx.beginPath();
+    ctx.moveTo(...across(-t.w_left[i], -6));
+    ctx.lineTo(...across(t.w_right[i], 6));
+    ctx.stroke();
+    // O rótulo fica à direita, a não ser que ali passe outro trecho da pista.
+    const label = (side) => across(side > 0 ? t.w_right[i] : -t.w_left[i], 17 * side);
+    const room = (side) => {
+      const [x, y] = toWorld(...label(side));
+      return nearestOnTrack(x, y).dist / Math.hypot(x - t.x[i], y - t.y[i]);
+    };
+    ctx.fillText(`S${sector + 1}`, ...label(room(-1) > 1.2 * room(1) ? -1 : 1));
+  });
 }
 
 // ---------- Render: gráficos ----------
@@ -320,6 +338,14 @@ function drawChartFrame(ctx, w, h, { min, max, step, format }) {
     const station = (state.track.length / 4) * g;
     ctx.textAlign = g === 4 ? "right" : "center";
     ctx.fillText((station / 1000).toFixed(1) + " km", X(station), h - 6);
+  }
+  // Divisas dos setores, na continuação das que estão na faixa acima do gráfico.
+  ctx.strokeStyle = COLOR_BASELINE;
+  for (const start of state.track.sector_starts.slice(1)) {
+    ctx.beginPath();
+    ctx.moveTo(X(start), 0);
+    ctx.lineTo(X(start), h - bottom);
+    ctx.stroke();
   }
   return { X, Y };
 }
@@ -428,6 +454,27 @@ function drawDeltaChart() {
   }
 }
 
+// Faixa acima do gráfico: tempo de cada setor e a diferença para a referência.
+function showSectors() {
+  const { track, lap, comparison: cmp } = state;
+  $("sectors").hidden = !track;
+  if (!track) return;
+  const ends = [...track.sector_starts.slice(1), track.length];
+  const lengths = ends.map((end, i) => end - track.sector_starts[i]);
+  $("sectors").style.margin = `0 ${CHART_PAD.right}px 0 ${CHART_PAD.left}px`;
+  $("sectors").style.gridTemplateColumns = lengths.map((length) => `minmax(0, ${length}fr)`).join(" ");
+  const closed = lap && closeLap(lap, track.length);
+  const times = closed && sectorSplits(closed.station, closed.time, ends);
+  const deltas = cmp && sectorSplits(cmp.station, cmp.delta, ends);
+  sectorButtons.forEach((button, i) => {
+    const [, time, delta] = button.children;
+    button.disabled = !lap || !driveView;
+    time.textContent = times ? formatSectorTime(times[i]) : "—";
+    delta.hidden = !deltas;
+    if (deltas) showDelta(delta, deltas[i]);
+  });
+}
+
 // Diz em texto o que o gráfico mostra: em que curva a volta atual mais ganha e mais perde.
 function comparisonSummary() {
   const corners = cornerDeltas(state.comparison);
@@ -526,11 +573,23 @@ function formatLapTime(t) {
   return `${min}:${sec}`;
 }
 
+// Um setor só passa de um minuto com carros lentos em pistas longas.
+function formatSectorTime(t) {
+  return t < 60 ? t.toFixed(2) : formatLapTime(t);
+}
+
 // Diferença com sinal: "−0.42", "+0.10", "0".
 function formatDelta(seconds, digits) {
   const text = Math.abs(seconds).toFixed(digits);
   if (Number(text) === 0) return "0";
   return (seconds < 0 ? "−" : "+") + text;
+}
+
+// Diferença em segundos, com a cor de quem está na frente.
+function showDelta(element, seconds) {
+  const text = formatDelta(seconds, 2);
+  element.textContent = `${text} s`;
+  element.className = text === "0" ? "" : seconds < 0 ? "ahead" : "behind";
 }
 
 function render() {
@@ -543,6 +602,7 @@ function render() {
   $("delta-summary").textContent = cmp ? comparisonSummary() : "";
   $("lap-delta").textContent = cmp ? `${formatDelta(state.lap.lap_time - referenceLap.lap_time, 2)} s vs referência` : "";
   drawTrack();
+  showSectors();
   drawSpeedChart();
   drawDeltaChart();
   updateDriveView();
@@ -643,9 +703,7 @@ function showGhost(ghost) {
   $("drive-gap").hidden = $("drive-ghost-speed").hidden = !ghost;
   if (!ghost) return;
   moveMarker($("ghost-marker"), ghost.pose);
-  const text = formatDelta(ghost.gap, 2);
-  $("drive-gap-value").textContent = `${text} s`;
-  $("drive-gap-value").className = text === "0" ? "" : ghost.gap < 0 ? "ahead" : "behind";
+  showDelta($("drive-gap-value"), ghost.gap);
   $("drive-gap-since").textContent = `desde ${ghost.together === 0 ? "a largada" : `o km ${(ghost.together / 1000).toFixed(1)}`}`;
   $("drive-ghost-speed").textContent = `referência ${(ghost.pose.v * 3.6).toFixed(0)} km/h`;
 }
@@ -873,6 +931,10 @@ for (const canvas of [speedCanvas, deltaCanvas]) {
     if (driveView && state.lap && frac >= 0 && frac <= 1) driveView.seek(frac * state.track.length);
   });
 }
+
+sectorButtons.forEach((button, i) => {
+  button.addEventListener("click", () => driveView.seek(state.track.sector_starts[i]));
+});
 
 // ---------- Eventos: visão do carro ----------
 $("drive-play").addEventListener("click", () => { driveView.toggle(); updateDriveControls(); });

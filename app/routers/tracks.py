@@ -36,4 +36,5 @@ def get_track(track_id: int, db: Session = Depends(get_db)):
         normal_y=t.normal_y.tolist(),
         kerb_right=t.kerb_right.tolist(),
         kerb_left=t.kerb_left.tolist(),
+        sector_starts=t.sector_starts.tolist(),
     )

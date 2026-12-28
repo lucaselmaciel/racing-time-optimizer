@@ -21,6 +21,8 @@ class Track:
     # Quanto há de zebra em cada borda: 0 sem, 1 com, e uma rampa nas pontas.
     kerb_right: np.ndarray
     kerb_left: np.ndarray
+    # Onde começa cada um dos três setores (m). O primeiro começa na largada.
+    sector_starts: np.ndarray
 
     @property
     def n_points(self) -> int:
@@ -51,6 +53,13 @@ def load_track_csv(path: str | Path) -> tuple[np.ndarray, np.ndarray, np.ndarray
     return x, y, w_right, w_left
 
 
+def _smooth_curvature(heading: np.ndarray, spacing: float) -> np.ndarray:
+    """Curvatura média em 20 m, para um tremor do mapa não parecer uma curva."""
+    reach = max(round(10.0 / spacing), 1)
+    turn = np.roll(heading, -reach) - np.roll(heading, reach)
+    return np.arctan2(np.sin(turn), np.cos(turn)) / (2.0 * reach * spacing)
+
+
 # Curvatura a partir da qual há zebra: por dentro da curva (raio de 200 m) e por fora, na saída
 # (raio de 125 m). A de fora aparece alguns metros depois do trecho mais fechado.
 _KERB_INSIDE = 5e-3
@@ -63,12 +72,9 @@ _KERB_EDGE_RADIUS = 3.0
 
 
 def _kerbs(
-    heading: np.ndarray, curvature: np.ndarray, w_right: np.ndarray, w_left: np.ndarray, spacing: float
+    kappa: np.ndarray, curvature: np.ndarray, w_right: np.ndarray, w_left: np.ndarray, spacing: float
 ) -> tuple[np.ndarray, np.ndarray]:
     """Zebras à direita e à esquerda. O mapa da pista não as traz: a posição é estimada."""
-    reach = max(round(10.0 / spacing), 1)
-    turn = np.roll(heading, -reach) - np.roll(heading, reach)
-    kappa = np.arctan2(np.sin(turn), np.cos(turn)) / (2.0 * reach * spacing)
     earlier = np.roll(kappa, round(_KERB_EXIT_DISTANCE / spacing))
     half_ramp = max(round(0.5 * _KERB_RAMP / spacing), 1)
 
@@ -85,6 +91,31 @@ def _kerbs(
         with_ramps((kappa < -_KERB_INSIDE) | (earlier > _KERB_EXIT), w_right, -curvature),
         with_ramps((kappa > _KERB_INSIDE) | (earlier < -_KERB_EXIT), w_left, curvature),
     )
+
+
+# Uma divisa de setor fica numa reta (raio acima de 300 m), a pelo menos 50 m de uma curva, e
+# não se afasta do terço da volta mais que 1/12 dela.
+_SECTOR_STRAIGHT = 1.0 / 300.0
+_SECTOR_MARGIN = 50.0
+_SECTOR_MAX_SHIFT = 1.0 / 12.0
+
+
+def _sector_starts(kappa: np.ndarray, s: np.ndarray, spacing: float) -> np.ndarray:
+    """Início dos três setores: a pista dividida em partes parecidas, sem cortar uma curva.
+
+    No meio de uma curva, a divisa separaria a freada da saída, e um traçado que freia mais
+    tarde pareceria ganhar num setor e perder no outro. Não são os setores oficiais.
+    """
+    n = len(s)
+    margin = max(round(_SECTOR_MARGIN / spacing), 1)
+    straight = np.abs(kappa) < _SECTOR_STRAIGHT
+    clear = np.flatnonzero(np.all([np.roll(straight, k) for k in range(-margin, margin + 1)], axis=0))
+    starts = [0]
+    for third in (n / 3, 2 * n / 3):
+        near = clear[np.abs(clear - third) <= _SECTOR_MAX_SHIFT * n]
+        # Sem reta por perto, fica no próprio terço.
+        starts.append(near[np.argmin(np.abs(near - third))] if len(near) else round(third))
+    return s[starts]
 
 
 def build_track(
@@ -125,7 +156,9 @@ def build_track(
     wr = np.interp(t_uniform, chord[:-1], w_right, period=chord[-1])
     wl = np.interp(t_uniform, chord[:-1], w_left, period=chord[-1])
 
-    kerb_right, kerb_left = _kerbs(np.arctan2(ty, tx), kappa, wr, wl, length / n_samples)
+    spacing = length / n_samples
+    smooth = _smooth_curvature(np.arctan2(ty, tx), spacing)
+    kerb_right, kerb_left = _kerbs(smooth, kappa, wr, wl, spacing)
     return Track(
         x=xs,
         y=ys,
@@ -138,4 +171,5 @@ def build_track(
         length=length,
         kerb_right=kerb_right,
         kerb_left=kerb_left,
+        sector_starts=_sector_starts(smooth, s_uniform, spacing),
     )

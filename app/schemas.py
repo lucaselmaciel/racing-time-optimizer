@@ -29,6 +29,8 @@ class TrackDetail(BaseModel):
     # Zebra em cada borda: de 0 (sem) a 1 (com).
     kerb_right: list[float]
     kerb_left: list[float]
+    # Onde começa cada um dos três setores (m).
+    sector_starts: list[float]
 
 
 class VehicleIn(BaseModel):

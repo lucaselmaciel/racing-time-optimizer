@@ -11,8 +11,8 @@ const vm = require("node:vm");
 const ui = join(__dirname, "..", "..", "ui");
 const source = ["compare.js", "lap-motion.js", "gl.js", "car-models.js", "scenery.js"]
   .map((name) => readFileSync(join(ui, name), "utf8").replace('"use strict";', "")).join("\n");
-const { buildMotion, buildLine, poseAt, timeAtStation, gapTo, compareLaps, carShapeFor, CAR_SHAPES, buildScenery, trackSections, clearanceFinder, KERB, KERB_WIDTH } = vm.runInThisContext(
-  `(() => { ${source}\nreturn { buildMotion, buildLine, poseAt, timeAtStation, gapTo, compareLaps, carShapeFor, CAR_SHAPES, buildScenery, trackSections, clearanceFinder, KERB, KERB_WIDTH }; })()`);
+const { buildMotion, buildLine, poseAt, timeAtStation, gapTo, closeLap, compareLaps, sectorSplits, carShapeFor, CAR_SHAPES, buildScenery, trackSections, clearanceFinder, KERB, KERB_WIDTH } = vm.runInThisContext(
+  `(() => { ${source}\nreturn { buildMotion, buildLine, poseAt, timeAtStation, gapTo, closeLap, compareLaps, sectorSplits, carShapeFor, CAR_SHAPES, buildScenery, trackSections, clearanceFinder, KERB, KERB_WIDTH }; })()`);
 
 const RADIUS = 100, SAMPLES = 400, LENGTH = 2 * Math.PI * RADIUS;
 
@@ -157,4 +157,26 @@ test("trees and rails stay off the track, even where two stretches run close", (
     checked++;
   }
   assert.ok(checked > 1000);
+});
+
+test("sectors add up to the lap time and the gap on screen", () => {
+  const ends = [0.3 * LENGTH, 0.72 * LENGTH, LENGTH];
+  const hundredths = (values) => values.reduce((sum, value) => sum + Math.round(value * 100), 0);
+  for (let k = 0; k < 50; k++) {
+    const lap = circleLap((a) => 40 + 0.13 * k + 15 * Math.sin(a));
+    const reference = circleLap((a) => 39 + 0.07 * k + 17 * Math.sin(a + 0.2));
+    const closed = closeLap(lap, LENGTH), comparison = compareLaps(lap, reference, LENGTH);
+    const times = sectorSplits(closed.station, closed.time, ends);
+    const deltas = sectorSplits(comparison.station, comparison.delta, ends);
+    assert.equal(hundredths(times), Math.round(lap.lap_time * 100));
+    assert.equal(hundredths(deltas), Math.round((lap.lap_time - reference.lap_time) * 100));
+
+    const motion = buildMotion(lap, LENGTH), other = buildMotion(reference, LENGTH);
+    ends.forEach((end, i) => {
+      const start = i > 0 ? ends[i - 1] : 0;
+      const spent = (m) => timeAtStation(m, end) - timeAtStation(m, start);
+      closeTo(times[i], spent(motion), 0.0101, `time in sector ${i + 1}`);
+      closeTo(deltas[i], spent(motion) - spent(other), 0.0101, `gap in sector ${i + 1}`);
+    });
+  }
 });
