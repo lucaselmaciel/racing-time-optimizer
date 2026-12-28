@@ -7,7 +7,7 @@ Contexto completo do domínio em [.claude/CONTEXT.md](.claude/CONTEXT.md).
 
 - **Engine** (`engine/`): núcleo de cálculo puro em numpy/scipy — splines, curvatura, modelo QSS de veículo (GG constante), forward-backward integration.
 - **API** (`app/`): FastAPI + SQLAlchemy + PostgreSQL.
-- **UI** (`ui/`): HTML/JS vanilla com canvas — pontos de controle criáveis/arrastáveis e recálculo do lap time em tempo real.
+- **UI** (`ui/`): HTML/JS vanilla com canvas — pontos de controle criáveis/arrastáveis e recálculo do lap time em tempo real. A visão do carro na pista usa WebGL 2, sem bibliotecas.
 
 ## Como rodar
 
@@ -45,6 +45,7 @@ Configuração via `.env` (copie de `.env.example`):
 - **Salvar** segue o nome digitado: nome novo cria outro traçado, e nome já usado na pista pede confirmação antes de substituir. Depois de otimizar, o nome sugerido é "pista — veículo", para cada carro ter o seu.
 - **Renomear** troca o nome do traçado selecionado pelo que estiver digitado, sem salvar os pontos em edição. **Excluir** apaga o traçado selecionado, com confirmação.
 - **Comparar com** mostra o traçado atual contra um salvo, ou contra a linha de antes de otimizar, sempre com o veículo selecionado. A referência aparece tracejada na pista, a velocidade das duas fica no mesmo gráfico, e o gráfico de diferença mostra onde cada uma ganha tempo: abaixo do zero, a atual está na frente. Passe o mouse nos gráficos para ver o ponto na pista.
+- A **visão do carro**, ao lado do mapa, mostra o veículo selecionado percorrendo o traçado no tempo real da volta, com câmera atrás ou a bordo. No asfalto, a linha é verde onde ele acelera, amarela onde mantém a velocidade e vermelha onde freia. A seta amarela no mapa e o traço amarelo no gráfico mostram onde ele está; clique num gráfico para levá-lo até aquele ponto. O formato do carro sai do nome do veículo e, se o nome não disser nada, dos parâmetros. Na tela, o centro do carro chega a 0,5 m da borda, então as rodas passam por cima da zebra.
 - O traçado é colorido pela velocidade (escuro = lento, claro = rápido); o gráfico inferior mostra o perfil de velocidade e o limite de grip. O eixo horizontal é a posição na linha central, igual para qualquer traçado.
 - Entre os pontos de controle, a linha é a de **menor curvatura que cabe na pista**: ela passa pelos pontos e respeita as bordas, com 0,5 m de margem. Por isso poucos pontos já dão um traçado bom; cada ponto extra serve para desviar dele.
 
@@ -52,6 +53,7 @@ Configuração via `.env` (copie de `.env.example`):
 
 ```powershell
 .\.venv\Scripts\python -m pytest
+node --test "tests/ui/*.test.js"   # movimento e modelos do carro; precisa do Node, sem instalar pacotes
 ```
 
 ## Validação com telemetria

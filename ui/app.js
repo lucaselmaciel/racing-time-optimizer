@@ -517,6 +517,7 @@ function render() {
   drawTrack();
   drawSpeedChart();
   drawDeltaChart();
+  updateDriveView();
   $("stat-points").textContent = String(state.controlPoints.length);
   // Renomear e excluir só valem para um traçado salvo.
   $("rename-trajectory").disabled = $("delete-trajectory").disabled = state.trajectoryId === null;
@@ -568,9 +569,64 @@ function formToVehicle() {
   };
 }
 
+// ---------- Visão do carro ----------
+let driveView = null;
+
+function startDriveView() {
+  try {
+    driveView = new DriveView($("drive-canvas"), showCar);
+    updateDriveControls();
+  } catch (err) {
+    // Sem WebGL 2 o resto da página continua funcionando.
+    $("drive-message").textContent = `Não dá para mostrar o carro na pista: ${err.message}.`;
+    $("drive-play").disabled = $("drive-camera").disabled = true;
+  }
+}
+
+function updateDriveView() {
+  if (!driveView || !state.track) return;
+  driveView.setTrack(state.track);
+  if (state.vehicle) driveView.setVehicle(state.vehicle);
+  driveView.setLap(state.lap);
+  // Mesmo pausado: a seta precisa acompanhar o zoom do mapa.
+  driveView.requestFrame();
+}
+
+function updateDriveControls() {
+  $("drive-play").textContent = driveView.playing ? "❚❚ Pausar" : "▶ Andar";
+  $("drive-camera").textContent = `Câmera: ${CAMERAS[driveView.camera]}`;
+}
+
+// A cada quadro: painel do carro, seta no mapa e cursor no gráfico de velocidade.
+function showCar(pose) {
+  for (const id of ["drive-hud", "car-marker", "car-cursor"]) $(id).toggleAttribute("hidden", !pose);
+  // Com pontos suficientes a volta só está sendo calculada: não é hora de pedir pontos.
+  $("drive-message").hidden = Boolean(pose) || state.controlPoints.length >= 3;
+  if (!pose) return;
+
+  $("drive-time").textContent = formatLapTime(pose.time);
+  $("drive-speed").textContent = (pose.v * 3.6).toFixed(0);
+  const g = Math.hypot(pose.along, pose.lateral) / GRAVITY;
+  $("drive-g").textContent = `${g.toFixed(1)} g`;
+  // O anel de fora vale 5 g para os carros com muito downforce e 2 g para os outros.
+  const ring = (driveView.motion.strongest > 2.2 * GRAVITY ? 5 : 2) * GRAVITY;
+  const reach = 30 / Math.max(ring, g * GRAVITY);
+  $("g-dot").setAttribute("cx", (pose.lateral * reach).toFixed(1));
+  $("g-dot").setAttribute("cy", (pose.along * reach).toFixed(1));
+
+  const [x, y] = toScreen(pose.x, pose.y);
+  $("car-marker").style.transform = `translate(${x}px, ${y}px) rotate(${-pose.heading}rad)`;
+  const plotWidth = speedCanvas.clientWidth - CHART_PAD.left - CHART_PAD.right;
+  const cursor = $("car-cursor").style;
+  cursor.height = `${speedCanvas.clientHeight - CHART_PAD.top - CHART_PAD.bottom}px`;
+  cursor.transform = `translate(${speedCanvas.offsetLeft + CHART_PAD.left + (pose.station / state.track.length) * plotWidth}px, ${speedCanvas.offsetTop + CHART_PAD.top}px)`;
+}
+
 // ---------- Carregamento ----------
 async function loadTrack(trackId) {
   state.track = await api(`/api/tracks/${trackId}`);
+  // A volta da pista anterior não vale nesta.
+  state.lap = null;
   state.previousPoints = null;
   state.reference = null;
   fitView();
@@ -724,11 +780,16 @@ function setChartHover(index) {
   drawDeltaChart();
 }
 
+// Posição do mouse no eixo do gráfico, de 0 a 1 dentro da área da volta.
+function chartFraction(e) {
+  const rect = e.currentTarget.getBoundingClientRect();
+  return (e.clientX - rect.left - CHART_PAD.left) / (rect.width - CHART_PAD.left - CHART_PAD.right);
+}
+
 function onChartMove(e) {
   const lap = state.lap, cmp = state.comparison;
   if (!lap) return;
-  const rect = e.currentTarget.getBoundingClientRect();
-  const frac = (e.clientX - rect.left - CHART_PAD.left) / (rect.width - CHART_PAD.left - CHART_PAD.right);
+  const frac = chartFraction(e);
   if (frac < 0 || frac > 1) { setChartHover(null); return; }
   const target = frac * state.track.length;
   let i = lap.station.findIndex((station) => station >= target);
@@ -754,7 +815,15 @@ function onChartMove(e) {
 for (const canvas of [speedCanvas, deltaCanvas]) {
   canvas.addEventListener("mousemove", onChartMove);
   canvas.addEventListener("mouseleave", () => setChartHover(null));
+  canvas.addEventListener("click", (e) => {
+    const frac = chartFraction(e);
+    if (driveView && state.lap && frac >= 0 && frac <= 1) driveView.seek(frac * state.track.length);
+  });
 }
+
+// ---------- Eventos: visão do carro ----------
+$("drive-play").addEventListener("click", () => { driveView.toggle(); updateDriveControls(); });
+$("drive-camera").addEventListener("click", () => { driveView.nextCamera(); updateDriveControls(); });
 
 // ---------- Eventos: sidebar ----------
 $("track-select").addEventListener("change", (e) => loadTrack(parseInt(e.target.value)).then(render));
@@ -912,4 +981,5 @@ $("delete-trajectory").addEventListener("click", async () => {
 
 window.addEventListener("resize", () => { fitView(); render(); });
 
+startDriveView();
 init();
