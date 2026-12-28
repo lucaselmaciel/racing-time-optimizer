@@ -1,0 +1,337 @@
+"""A página num navegador de verdade, usada como uma pessoa usaria.
+
+Só roda com `pytest --page`, e precisa do Playwright (`pip install -e ".[dev,page]"`) e do
+Chrome ou do Edge instalado. O app sobe aqui mesmo, com um banco temporário e três pistas: Spa
+tem a volta da pole, Monza tem só os setores oficiais, e Norisring não tem nenhum dos dois.
+
+Todo teste também falha se a página der erro no console ou se um pedido ao servidor falhar.
+"""
+import json
+import re
+import shutil
+import threading
+import time
+from pathlib import Path
+
+import pytest
+import uvicorn
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+
+from app import models, seed, services, track_data
+from app.db import get_db
+from app.main import app
+from app.schemas import ControlPoint
+
+try:
+    from playwright.sync_api import Error, expect, sync_playwright
+except ImportError:
+    sync_playwright = None
+else:
+    expect.set_options(timeout=15_000)
+
+TRACKS = ("monza", "norisring", "spa")
+SCREENSHOTS = Path("test-results")
+LAP_TIME = re.compile(r"^\d+:\d\d\.\d\d$")
+
+
+@pytest.fixture(scope="module")
+def app_url(request, tmp_path_factory):
+    if not request.config.getoption("--page"):
+        pytest.skip("precisa de um navegador: rode com --page")
+    if sync_playwright is None:
+        pytest.fail('falta o Playwright: pip install -e ".[dev,page]"')
+    folder = tmp_path_factory.mktemp("page")
+    engine = create_engine(f"sqlite:///{folder / 'app.db'}")
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    (folder / "tracks").mkdir()
+    (folder / "poles").mkdir()
+    for name in TRACKS:
+        shutil.copy(seed.DATA_DIR / f"{name}.csv", folder / "tracks")
+
+    def override():
+        with factory() as db:
+            yield db
+
+    with pytest.MonkeyPatch.context() as patch:
+        # O seed de verdade, só que noutro banco e com menos pistas. O SQLite nasce atualizado.
+        for name, value in dict(engine=engine, SessionLocal=factory, DATA_DIR=folder / "tracks", migrate=lambda: None).items():
+            patch.setattr(seed, name, value)
+        patch.setattr(track_data, "POLE_LAPS_DIR", folder / "poles")
+        services._track_cache.clear()
+        seed.seed()
+        write_pole_lap(factory, folder / "poles" / "spa.json")
+        app.dependency_overrides[get_db] = override
+        server = uvicorn.Server(uvicorn.Config(app, port=0, log_level="warning"))
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        deadline = time.monotonic() + 20.0
+        while not server.started:
+            assert thread.is_alive() and time.monotonic() < deadline, "o servidor não subiu"
+            time.sleep(0.05)
+        yield f"http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}"
+        server.should_exit = True
+        thread.join(10.0)
+        app.dependency_overrides.clear()
+        services._track_cache.clear()
+        engine.dispose()
+
+
+def write_pole_lap(factory, path):
+    """No lugar da volta real, que não está no repositório, uma calculada na linha central."""
+    with factory() as db:
+        row = db.scalar(select(models.Track).where(models.Track.name == "Spa"))
+        vehicle = db.scalar(select(models.Vehicle).where(models.Vehicle.name == "Fórmula 1 2025"))
+        track = services.get_engine_track(row)
+        points = [ControlPoint(s=track.length * k / 24, alpha=0.0) for k in range(24)]
+        lap = services.lap_response(*services.compute_lap(track, services.vehicle_from_row(vehicle), points))
+    path.write_text(json.dumps(dict(lap.model_dump(exclude={"v_grip"}), season=2025)), encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def browser(app_url):
+    with sync_playwright() as playwright:
+        for channel in ("chrome", "msedge"):
+            try:
+                # Sem placa de vídeo, o WebGL roda no processador.
+                browser = playwright.chromium.launch(channel=channel, args=["--enable-unsafe-swiftshader"])
+                break
+            except Error:
+                continue
+        else:
+            pytest.fail("não achei o Chrome nem o Edge neste computador")
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def errors():
+    """Erros da página. Um teste que provoca um erro de propósito o tira daqui."""
+    return []
+
+
+@pytest.fixture
+def page(request, browser, app_url, errors):
+    # Com menos movimento, o carro começa parado: nada muda na tela sozinho.
+    context = browser.new_context(viewport=dict(width=1500, height=1200), reduced_motion="reduce")
+    context.set_default_timeout(15_000)
+    page = context.new_page()
+    page.on("pageerror", lambda error: errors.append(f"erro na página: {error}"))
+    page.on("console", lambda message: message.type == "error" and errors.append(f"console: {message.text}"))
+    page.on("requestfailed", lambda failed: errors.append(f"pedido sem resposta: {failed.url}"))
+
+    def take_screenshot():
+        SCREENSHOTS.mkdir(exist_ok=True)
+        page.screenshot(path=SCREENSHOTS / f"{request.node.name}.png", full_page=True)
+
+    page.goto(app_url)
+    try:
+        wait_for_lap(page)
+    except AssertionError as failure:
+        take_screenshot()
+        raise AssertionError(f"a página abriu sem mostrar a volta; erros: {errors}") from failure
+    yield page
+    if errors or request.node.stash.get("failed", False):
+        take_screenshot()
+    context.close()
+    assert not errors
+
+
+def wait_for_lap(page):
+    expect(page.locator("#lap-time")).to_have_text(LAP_TIME)
+    page.wait_for_function("!computing && !pendingCompute")
+
+
+def text(page, selector):
+    return page.locator(selector).inner_text()
+
+
+def hundredths(shown):
+    """"1:41.99" e "−0.42 s" em centésimos de segundo."""
+    minutes, seconds = re.search(r"(?:(\d+):)?([−+]?\d+(?:\.\d+)?)", shown).groups()
+    return round(100 * (60 * int(minutes or 0) + float(seconds.replace("−", "-"))))
+
+
+def choose(page, selector, label):
+    """Escolhe a opção que contém `label` e espera a volta nova."""
+    option = page.locator(f"{selector} option", has_text=label).first
+    # Toda escolha recalcula a volta. Antes da resposta, a tela ainda mostra a anterior.
+    with page.expect_response(lambda response: "/api/laptime" in response.url):
+        page.select_option(selector, value=option.get_attribute("value"))
+    wait_for_lap(page)
+
+
+def optimize(page):
+    page.get_by_role("button", name="Otimizar traçado").click()
+    expect(page.locator("#status")).to_contain_text("traçado otimizado")
+    wait_for_lap(page)
+
+
+def sector_column(page, position):
+    return [hundredths(cell) for cell in page.locator(f"#sectors button > :nth-child({position})").all_inner_texts()]
+
+
+def control_point(page, index):
+    """Posição de um ponto de controle na janela."""
+    x, y = page.evaluate("(i) => toScreen(...controlPointXY(state.controlPoints[i]))", index)
+    box = page.locator("#track-canvas").bounding_box()
+    return box["x"] + x, box["y"] + y
+
+
+def test_opens_with_the_lap_and_the_car(page):
+    assert page.locator("#track-select option").count() == len(TRACKS)
+    assert page.locator("#vehicle-select option").count() == len(seed.VEHICLES)
+    expect(page.locator("#drive-hud")).to_be_visible()
+    expect(page.locator("#drive-message")).to_be_hidden()
+    # Uma tela vazia ou de uma cor só viraria uma imagem de poucos KB.
+    assert len(page.locator("#drive-canvas").screenshot()) > 60_000
+    assert len(page.locator("#track-canvas").screenshot()) > 10_000
+    assert sum(sector_column(page, 2)) == hundredths(text(page, "#lap-time"))
+
+
+def test_optimizing_beats_the_line_before(page):
+    before = hundredths(text(page, "#lap-time"))
+    optimize(page)
+    after = hundredths(text(page, "#lap-time"))
+    assert after < before
+    assert page.locator("#reference-select").input_value() == "previous"
+    gap = hundredths(text(page, "#lap-delta"))
+    assert abs(gap - (after - before)) <= 1
+    assert sum(sector_column(page, 2)) == after and sum(sector_column(page, 3)) == gap
+    assert page.locator("#delta-canvas").is_visible()
+
+
+def test_changing_track_and_vehicle_changes_the_lap(page):
+    seen = set()
+    for track in ("Spa", "Norisring", "Monza"):
+        choose(page, "#track-select", track)
+        for vehicle in ("Kart", "Fórmula 1 2025"):
+            choose(page, "#vehicle-select", vehicle)
+            seen.add(text(page, "#lap-time"))
+    assert len(seen) == 6
+    assert text(page, "#stat-altitude") == "189 m" and text(page, "#stat-air") == "−2%"
+
+
+def test_new_track_never_shows_the_lap_of_the_old_one(page):
+    # Segura a volta nova no caminho: enquanto ela não chega, não há volta para mostrar.
+    held = []
+    page.route("**/api/laptime", held.append)
+    page.select_option("#track-select", label=page.locator("#track-select option", has_text="Spa").inner_text())
+    expect(page.locator("#lap-time")).to_have_text("—")
+    expect(page.locator("#drive-hud")).to_be_hidden()
+    held[0].continue_()
+    page.unroute("**/api/laptime")
+    wait_for_lap(page)
+    expect(page.locator("#drive-hud")).to_be_visible()
+
+
+def test_editing_a_parameter_recalculates_and_explains_errors(page, errors):
+    before = text(page, "#lap-time")
+    mass = page.locator('[data-param="mass"]')
+    mass.fill(str(1.5 * float(mass.input_value())))
+    expect(page.locator("#lap-time")).not_to_have_text(before)
+    wait_for_lap(page)
+    # O pedido recusado aparece no console, e é o esperado.
+    with page.expect_console_message(lambda message: "422" in message.text):
+        mass.fill("0")
+    expect(page.locator("#status")).to_have_class(re.compile("error"))
+    assert "Massa" in text(page, "#status")
+    assert all("422" in error for error in errors)
+    errors.clear()
+
+
+def test_points_can_be_added_dragged_and_removed(page):
+    choose(page, "#track-select", "Norisring")
+    points = page.locator("#stat-points")
+    expect(points).to_have_text("24")
+
+    before = text(page, "#lap-time")
+    x, y = control_point(page, 6)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 6, y + 6, steps=4)
+    page.mouse.up()
+    expect(page.locator("#lap-time")).not_to_have_text(before)
+    expect(points).to_have_text("24")
+
+    x, y = control_point(page, 6)
+    page.mouse.dblclick(x, y)
+    expect(points).to_have_text("23")
+    page.mouse.click(x, y)
+    expect(points).to_have_text("24")
+    page.mouse.wheel(0, -600)
+    page.locator("#zoom-reset").click()
+    wait_for_lap(page)
+
+
+def test_lines_are_saved_renamed_and_deleted(page):
+    status, saved = page.locator("#status"), page.locator("#trajectory-select option")
+    answers = []
+    page.on("dialog", lambda dialog: dialog.accept() if answers.pop(0) else dialog.dismiss())
+    before = saved.count()
+    page.fill("#trajectory-name", "linha do teste")
+    page.click("#save-trajectory")
+    expect(status).to_have_text('traçado "linha do teste" salvo')
+    expect(saved).to_have_count(before + 1)
+
+    page.reload()
+    wait_for_lap(page)
+    choose(page, "#trajectory-select", "linha do teste")
+    answers.append(False)  # mesmo nome: pergunta antes de substituir
+    page.click("#save-trajectory")
+    assert answers == [] and "salvo" not in text(page, "#status")
+
+    page.fill("#trajectory-name", "outro nome")
+    page.click("#rename-trajectory")
+    expect(status).to_contain_text('renomeado para "outro nome"')
+    answers.append(True)
+    page.click("#delete-trajectory")
+    expect(status).to_have_text('traçado "outro nome" excluído')
+    expect(saved).to_have_count(before)
+
+
+def test_compares_with_the_pole(page):
+    pole = page.locator("#reference-select option", has_text="pole de 2025")
+    choose(page, "#track-select", "Norisring")
+    assert pole.count() == 0
+    choose(page, "#track-select", "Monza")
+    assert pole.is_disabled() and "make poles" in pole.inner_text()
+
+    choose(page, "#track-select", "Spa")
+    choose(page, "#vehicle-select", "Kart")
+    choose(page, "#reference-select", "pole de 2025")
+    expect(page.locator("#lap-delta")).to_contain_text("vs pole de 2025")
+    assert page.locator("#pole-hint").is_visible() and page.locator("#delta-canvas").is_visible()
+    assert sum(sector_column(page, 3)) == hundredths(text(page, "#lap-delta")) > 0
+    # O fantasma da pole é um Fórmula 1, e não o kart escolhido.
+    assert page.evaluate("driveView.ghost.car.body !== driveView.driver.car.body")
+
+    choose(page, "#track-select", "Norisring")
+    assert text(page, "#lap-delta") == "" and not page.locator("#delta-canvas").is_visible()
+
+
+def test_charts_and_sectors_move_the_car(page):
+    clock = page.locator("#drive-time")
+    expect(clock).to_have_text("0:00.00")
+    chart = page.locator("#speed-canvas")
+    chart.hover(position=dict(x=400, y=80))
+    expect(page.locator("#chart-tooltip")).to_contain_text("km/h")
+    chart.click(position=dict(x=400, y=80))
+    expect(clock).not_to_have_text("0:00.00")
+
+    first_sector = sector_column(page, 2)[0]
+    page.locator("#sectors button").nth(1).click()
+    # O painel só muda no quadro seguinte.
+    page.wait_for_function("""driveView.together === state.track.sector_starts[1]
+        && $("drive-time").textContent === formatLapTime(driveView.clock)""")
+    # A linha de chegada fica um pouco antes do início do mapa, onde o relógio começa.
+    assert 0 <= first_sector - hundredths(clock.inner_text()) < 100
+
+    camera = page.locator("#drive-camera")
+    before = camera.inner_text()
+    camera.click()
+    expect(camera).not_to_have_text(before)
+    stopped = clock.inner_text()
+    page.locator("#drive-play").click()
+    expect(clock).not_to_have_text(stopped)
+    page.locator("#drive-play").click()
