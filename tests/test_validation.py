@@ -1,14 +1,16 @@
 import json
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from app.seed import VEHICLES
 from engine import Vehicle, build_track, load_track_csv, optimize_min_curvature, raceline_from_alphas, solve
+from engine.vehicle import RHO_AIR
 from validation import openf1
-from app.sectors import OFFICIAL_SECTORS
+from app.track_data import OFFICIAL_SECTORS
 from validation.alignment import real_speed_on_track, slowest_points
 from validation.calibrate import START, cornering_grip, fit_cornering_grip, fit_straight_line
 from validation.comparison import MAX_BEYOND_EDGE, longitudinal_samples, sector_times
@@ -94,14 +96,15 @@ def test_slowest_points_ignores_small_lifts_and_wraps_around():
 
 def test_fits_known_cornering_grip():
     model = np.linspace(20.0, 65.0, 60)
-    # Curvas de mesmo raio, feitas por um carro com grip 20 + 0,006·v².
-    radius = model**2 / FORMULA.a_lat_at(model)
-    real = np.sqrt(20.0 / (1.0 / radius - 0.006))
+    air = np.where(np.arange(60) % 3 == 0, 0.76, 1.0)  # uma em cada três curvas no alto
+    # Curvas de mesmo raio, feitas por um carro com grip 20 + 0,006·v² no nível do mar.
+    radius = model**2 / FORMULA.a_lat_at(model * np.sqrt(air))
+    real = np.sqrt(20.0 / (1.0 / radius - 0.006 * air))
     fast_enough = real < 90.0
-    real, model = real[fast_enough], model[fast_enough]
-    assert np.allclose(cornering_grip(FORMULA, real, model), 20.0 + 0.006 * real**2)
+    real, model, air = real[fast_enough], model[fast_enough], air[fast_enough]
+    assert np.allclose(cornering_grip(FORMULA, real, model, air), 20.0 + 0.006 * air * real**2)
     speeds = np.array([10.0, 50.0, 80.0])
-    fitted = fit_cornering_grip(FORMULA, real, model)
+    fitted = fit_cornering_grip(FORMULA, real, model, air)
     assert np.allclose(fitted.a_lat_at(speeds), 20.0 + 0.006 * speeds**2, rtol=0.01)
 
 
@@ -111,9 +114,16 @@ def test_recovers_a_known_car_from_straight_line_samples():
     )
     speed = np.tile(np.linspace(20.0, 90.0, 2000), 2)
     braking = np.arange(len(speed)) >= 2000
+    # Metade das amostras no nível do mar e metade no alto.
+    high, thin = np.arange(len(speed)) % 2 == 0, replace(car, air_density=0.76 * RHO_AIR)
+    accel, thin_accel = (
+        np.where(braking, -vehicle.brake_available(speed, 0.0), vehicle.accel_available(speed, 0.0))
+        for vehicle in (car, thin)
+    )
     samples = dict(
         speed=speed,
-        accel=np.where(braking, -car.brake_available(speed, 0.0), car.accel_available(speed, 0.0)),
+        air_speed=speed * np.where(high, np.sqrt(0.76), 1.0),
+        accel=np.where(high, thin_accel, accel),
         braking=braking,
         flat_out=~braking,
         on_throttle=~braking,
@@ -128,8 +138,9 @@ def test_climb_is_removed_from_acceleration(simulated):
     lap = fake_pole_lap(*simulated)
     lap.speed = np.full(len(lap.car_time), 50.0)
     lap.position[:, 2] = 50.0 * 0.04 * lap.position_time  # subida constante de 4%
-    accel = longitudinal_samples([lap])["accel"]
-    assert np.median(accel) == pytest.approx(9.81 * 0.04, rel=0.02)
+    samples = longitudinal_samples([SimpleNamespace(lap=lap, air_density=0.81 * RHO_AIR)])
+    assert np.median(samples["accel"]) == pytest.approx(9.81 * 0.04, rel=0.02)
+    assert samples["air_speed"] == pytest.approx(0.9 * samples["speed"])
 
 
 def test_reads_cached_lap(tmp_path, monkeypatch):

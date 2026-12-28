@@ -25,6 +25,7 @@ def compute_laptime(payload: schemas.LapRequest, db: Session = Depends(get_db)):
     else:
         raise HTTPException(422, "informe vehicle_id ou vehicle")
 
+    vehicle = services.on_track_air(vehicle, track_row)
     track = services.get_engine_track(track_row)
     try:
         raceline, result = services.compute_lap(

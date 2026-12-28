@@ -32,15 +32,18 @@ ITERATIONS = 4
 START = replace(Vehicle(**VEHICLES[0]), name=NAME, mass=MASS, v_max=V_MAX, width=WIDTH, kerb_use=KERB_USE)
 
 
-def cornering_grip(vehicle: Vehicle, real: np.ndarray, model: np.ndarray) -> np.ndarray:
-    """Aceleração lateral que explica a velocidade real, supondo o mesmo raio de curva do modelo."""
-    return vehicle.a_lat_at(model) * (real / model) ** 2
+def cornering_grip(vehicle: Vehicle, real: np.ndarray, model: np.ndarray, air: np.ndarray | float = 1.0) -> np.ndarray:
+    """Aceleração lateral que explica a velocidade real, supondo o mesmo raio de curva do modelo.
+
+    `air` é a densidade do ar na pista dividida pela do nível do mar.
+    """
+    return vehicle.a_lat_at(model * np.sqrt(air)) * (real / model) ** 2
 
 
-def fit_cornering_grip(vehicle: Vehicle, real: np.ndarray, model: np.ndarray) -> Vehicle:
-    """Ajusta a_lat = base + slope·v² com pouco peso para as curvas fora da tendência."""
-    needed = cornering_grip(vehicle, real, model)
-    terms = np.column_stack([np.ones(len(real)), real**2])
+def fit_cornering_grip(vehicle: Vehicle, real: np.ndarray, model: np.ndarray, air: np.ndarray | float = 1.0) -> Vehicle:
+    """Ajusta a_lat = base + slope·air·v² com pouco peso para as curvas fora da tendência."""
+    needed = cornering_grip(vehicle, real, model, air)
+    terms = np.column_stack([np.ones(len(real)), air * real**2])
     weight = np.ones(len(real))
     for _ in range(30):
         base, slope = np.linalg.lstsq(terms * weight[:, None], needed * weight, rcond=None)[0]
@@ -67,12 +70,15 @@ def fit_straight_line(vehicle: Vehicle, samples: dict[str, np.ndarray]) -> Vehic
     média de uma volta de classificação. Sem eles, o carro fica lento nas pistas de reta longa.
     """
     speed, accel = samples["speed"], samples["accel"]
+    # Arrasto e downforce dependem da velocidade e do ar: `air_speed` é a velocidade que faria
+    # a mesma força no nível do mar.
+    air_speed = samples["air_speed"]
 
     # Aceleração cravada: a = P/(m·v) - arrasto·v² - rolamento.
     flat_out = samples["flat_out"] & (speed * 3.6 > 180)
     v, a = speed[flat_out], accel[flat_out]
     rolling = vehicle.crr * G
-    terms = np.column_stack([1.0 / v, -v**2])
+    terms = np.column_stack([1.0 / v, -air_speed[flat_out] ** 2])
     weight = np.ones(len(v))
     for _ in range(30):
         power, drag = np.linalg.lstsq(terms * weight[:, None], (a + rolling) * weight, rcond=None)[0]
@@ -84,20 +90,21 @@ def fit_straight_line(vehicle: Vehicle, samples: dict[str, np.ndarray]) -> Vehic
     # carga antes de tirar o percentil: ela já varia dentro de uma faixa.
     braking, pushing = samples["braking"], samples["on_throttle"]
     v_brake, v_push = speed[braking], speed[pushing]
-    brake = -accel[braking] - vehicle.drag_decel(v_brake)
-    push = accel[pushing] + vehicle.drag_decel(v_push)
+    air_brake, air_push = air_speed[braking], air_speed[pushing]
+    brake = -accel[braking] - vehicle.drag_decel(air_brake)
+    push = accel[pushing] + vehicle.drag_decel(air_push)
     return replace(
         vehicle,
-        a_brake_max=_limit(v_brake, brake / vehicle.load_factor(v_brake), 140, 220),
+        a_brake_max=_limit(v_brake, brake / vehicle.load_factor(air_brake), 140, 220),
         a_brake_cap=_limit(v_brake, brake, 220, 320),
         # Saída de curva: abaixo de 140 km/h quem limita é a tração, não a potência.
-        a_accel_max=_limit(v_push, push / vehicle.load_factor(v_push), 80, 140),
+        a_accel_max=_limit(v_push, push / vehicle.load_factor(air_push), 80, 140),
     )
 
 
 def calibrate(groups: list[list[RealLap]], pool) -> list[Vehicle]:
     """Um veículo ajustado para cada grupo de pistas."""
-    samples = [longitudinal_samples([real.lap for real in group]) for group in groups]
+    samples = [longitudinal_samples(group) for group in groups]
     vehicles = [fit_straight_line(START, s) for s in samples]
     for _ in range(ITERATIONS):
         jobs = [(real.name, vehicle) for group, vehicle in zip(groups, vehicles) for real in group]
@@ -105,7 +112,8 @@ def calibrate(groups: list[list[RealLap]], pool) -> list[Vehicle]:
         for i, group in enumerate(groups):
             real = np.concatenate([lap.corner_speed for lap in group])
             model = np.concatenate([next(laps).corner_speed for _ in group])
-            vehicles[i] = fit_straight_line(fit_cornering_grip(vehicles[i], real, model), samples[i])
+            air = np.concatenate([lap.corner_air for lap in group])
+            vehicles[i] = fit_straight_line(fit_cornering_grip(vehicles[i], real, model, air), samples[i])
     return vehicles
 
 
@@ -132,7 +140,8 @@ def build_calibration(used: list[RealLap], vehicle: Vehicle, errors: np.ndarray)
 > Gerado por `python -m validation.calibrate`. Não edite à mão.
 
 Ajuste às voltas da pole de {SEASON} em {len(used)} pistas. São valores efetivos, que fazem o modelo andar como o carro, e não
-a ficha técnica dele: potência e arrasto, por exemplo, saem do mesmo ajuste e compensam um ao outro.
+a ficha técnica dele: potência e arrasto, por exemplo, saem do mesmo ajuste e compensam um ao outro. Arrasto e downforce
+são calculados com a densidade do ar na altitude de cada pista.
 
 {table(["Parâmetro", "Valor", "De onde vem"], rows, text_columns=(0, 2))}
 

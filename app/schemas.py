@@ -23,6 +23,8 @@ class TrackDetail(BaseModel):
     id: int
     name: str
     length: float
+    altitude: float = Field(description="metros acima do nível do mar")
+    air_ratio: float = Field(description="densidade do ar dividida pela do nível do mar")
     # Center line reamostrada para render: listas paralelas.
     x: list[float]
     y: list[float]

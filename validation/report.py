@@ -24,7 +24,7 @@ CORNER_CLASSES = ((0, 100, "Lentas"), (100, 150, "Médias"), (150, 200, "Rápida
 
 
 def _limits_table(used: list[RealLap]) -> str:
-    data = longitudinal_samples([real.lap for real in used])
+    data = longitudinal_samples(used)
     rows = []
     for low in range(100, 320, 40):
         band = (data["speed"] * 3.6 >= low) & (data["speed"] * 3.6 < low + 40)
@@ -81,11 +81,12 @@ def build_report(laps: list[RealLap], generic: dict[str, ModelLap], calibrated: 
            )][:6]],
     )
 
-    speed, before, after = (
+    speed, before, after, air = (
         np.concatenate(parts) for parts in (
             [real.corner_speed for real in used],
             [generic[real.name].corner_speed for real in used],
             [calibrated[real.name].corner_speed for real in used],
+            [real.corner_air for real in used],
         )
     )
     classes = []
@@ -98,8 +99,8 @@ def build_report(laps: list[RealLap], generic: dict[str, ModelLap], calibrated: 
                 str(group.sum()),
                 percent(np.median(before[group] / speed[group] - 1.0)),
                 percent(np.median(after[group] / speed[group] - 1.0)),
-                number(np.median(cornering_grip(CALIBRATED, speed[group], after[group]))),
-                number(np.median(CALIBRATED.a_lat_at(speed[group]))),
+                number(np.median(cornering_grip(CALIBRATED, speed[group], after[group], air[group]))),
+                number(np.median(CALIBRATED.a_lat_at(speed[group] * np.sqrt(air[group])))),
             ])
     corners = table(["Curvas", "Quantidade", "Alto grip", "F1 2025", "Grip real estimado", "Grip da F1 2025"], classes)
     excluded = [
@@ -144,7 +145,7 @@ Mediana de cada grupo. O grip real é estimado pela velocidade mínima, supondo 
 {_limits_table(used)}
 
 Freada: percentil 95. Aceleração: mediana com o acelerador cravado, com e sem DRS. As duas já descontam subidas e
-descidas.
+descidas. Os valores do modelo são os do nível do mar.
 
 ## Pistas fora da comparação
 
