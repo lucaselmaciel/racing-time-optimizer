@@ -1,29 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from engine import Vehicle, optimize_lap_time
-from app import models, schemas, services
+from engine import optimize_lap_time
+from app import schemas, services
 from app.db import get_db
+from app.routers.common import find_track_and_vehicle
 
 router = APIRouter(prefix="/api/optimize", tags=["optimize"])
 
 
 @router.post("", response_model=schemas.OptimizeResponse)
 def optimize_trajectory(payload: schemas.OptimizeRequest, db: Session = Depends(get_db)):
-    track_row = db.get(models.Track, payload.track_id)
-    if track_row is None:
-        raise HTTPException(404, "pista não encontrada")
-
-    if payload.vehicle is not None:
-        vehicle = Vehicle(**payload.vehicle.model_dump())
-    elif payload.vehicle_id is not None:
-        vehicle_row = db.get(models.Vehicle, payload.vehicle_id)
-        if vehicle_row is None:
-            raise HTTPException(404, "veículo não encontrado")
-        vehicle = services.vehicle_from_row(vehicle_row)
-    else:
-        raise HTTPException(422, "informe vehicle_id ou vehicle")
-
+    track_row, vehicle = find_track_and_vehicle(payload, db)
     vehicle = services.on_track(vehicle, track_row)
     track = services.get_engine_track(track_row)
     s_ctrl, alphas = optimize_lap_time(track, vehicle, n_ctrl=payload.n_ctrl)

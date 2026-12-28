@@ -118,7 +118,9 @@ def page(request, browser, app_url, errors):
     page = context.new_page()
     page.on("pageerror", lambda error: errors.append(f"erro na página: {error}"))
     page.on("console", lambda message: message.type == "error" and errors.append(f"console: {message.text}"))
-    page.on("requestfailed", lambda failed: errors.append(f"pedido sem resposta: {failed.url}"))
+    # Recarregar ou fechar a página interrompe os pedidos em andamento: isso não é erro dela.
+    page.on("requestfailed", lambda failed: failed.failure != "net::ERR_ABORTED"
+            and errors.append(f"pedido sem resposta: {failed.url} ({failed.failure})"))
 
     def take_screenshot():
         SCREENSHOTS.mkdir(exist_ok=True)
@@ -228,6 +230,25 @@ def test_new_track_never_shows_the_lap_of_the_old_one(page):
     page.unroute("**/api/laptime")
     wait_for_lap(page)
     expect(page.locator("#drive-hud")).to_be_visible()
+
+
+def test_shows_what_improves_the_lap_most(page):
+    choose(page, "#vehicle-select", "Fórmula 1 2025")
+    rows = page.locator("#gains-list li")
+    expect(rows.first).to_contain_text("Grip lateral +0.4 m/s²")
+    shown = [hundredths(gain) for gain in page.locator("#gains-list b").all_inner_texts()]
+    assert shown == sorted(shown) and shown[0] < 0
+    expect(page.locator("#gains-note")).to_contain_text("velocidade máxima")
+
+    # Fazer no formulário o que a lista sugere dá o ganho prometido.
+    before, grip = hundredths(text(page, "#lap-time")), page.locator('[data-param="a_lat_max"]')
+    grip.fill(str(round(float(grip.input_value()) + 0.4, 2)))
+    expect(page.locator("#lap-time")).not_to_have_text(f"{before // 6000}:{before % 6000 / 100:05.2f}")
+    assert abs(hundredths(text(page, "#lap-time")) - before - shown[0]) <= 1
+
+    # Outro carro, outra resposta.
+    choose(page, "#vehicle-select", "Kart")
+    expect(rows.first).to_contain_text(re.compile("Potência|Arrasto"))
 
 
 def test_editing_a_parameter_recalculates_and_explains_errors(page, errors):

@@ -115,6 +115,16 @@ class LapResponse(LapTrace):
     v_grip: list[float]
 
 
+class Gain(BaseModel):
+    """Efeito de melhorar só um parâmetro do veículo."""
+
+    field: str
+    step: float = Field(description="quanto o parâmetro muda, na unidade dele em VehicleIn")
+    lap_delta: float = Field(description="quanto a volta muda (s); negativo: mais rápida")
+
+    model_config = {"from_attributes": True}
+
+
 class OptimizeRequest(BaseModel):
     track_id: int
     vehicle_id: int | None = None

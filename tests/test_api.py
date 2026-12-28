@@ -152,6 +152,25 @@ def test_track_detail_brings_the_real_pole_when_downloaded(client, tmp_path, mon
     assert client.get("/api/tracks/1").json()["pole_lap"] == lap
 
 
+def test_gains_match_the_laps_of_the_changed_vehicle(client, monkeypatch):
+    monkeypatch.setattr(track_data, "_GRIPS", {"Norisring": 1.05})
+    gains = client.post("/api/gains", json=lap_payload())
+    assert gains.status_code == 200 and len(gains.json()) == 9  # este veículo não tem teto de freada
+    today = client.post("/api/laptime", json=lap_payload()).json()["lap_time"]
+    for gain in gains.json()[:3]:
+        changed = lap_payload(**{gain["field"]: VEHICLE[gain["field"]] + gain["step"]})
+        lap = client.post("/api/laptime", json=changed).json()["lap_time"]
+        assert lap - today == pytest.approx(gain["lap_delta"], abs=1e-6), gain["field"]
+
+
+@pytest.mark.parametrize("path", ["/api/laptime", "/api/gains", "/api/optimize"])
+def test_unknown_track_or_vehicle_is_refused(client, path):
+    ask = lambda **changes: client.post(path, json={**lap_payload(), "vehicle": None, **changes})
+    assert ask(track_id=99, vehicle=VEHICLE).status_code == 404
+    assert ask(vehicle_id=99).status_code == 404
+    assert ask().status_code == 422
+
+
 def test_laps_use_the_grip_of_the_track(client, monkeypatch):
     laps = {}
     for grip in (None, 1.0, 1.1):
