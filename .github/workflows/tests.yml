@@ -40,11 +40,28 @@ jobs:
   ui:
     name: Tela
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-      - name: Roda os testes da tela
+      - name: Roda os testes dos cálculos da tela
         run: node --test "tests/ui/*.test.js"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Instala as dependências
+        run: python -m pip install -e ".[dev,page]"
+      # O Chrome já vem na máquina do GitHub.
+      - name: Usa a página no navegador
+        run: python -m pytest --page --durations=5 tests/test_page.py
+      - name: Guarda as imagens das falhas
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: imagens-da-tela
+          path: test-results/
+          if-no-files-found: ignore

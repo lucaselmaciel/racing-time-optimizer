@@ -3,7 +3,7 @@
 
 PY = .venv/Scripts/python
 
-.PHONY: help install db-up db-down seed run dev poles test test-db test-ui clean
+.PHONY: help install db-up db-down seed run dev poles test test-db test-ui test-page clean
 
 help: ## Lista os alvos disponíveis
 	@echo Alvos disponiveis:
@@ -16,7 +16,8 @@ help: ## Lista os alvos disponíveis
 	@echo   make poles     - baixa as voltas da pole, para comparar com elas
 	@echo   make test      - roda a suite de testes
 	@echo   make test-db   - db-up + suite com os testes de banco
-	@echo   make test-ui   - roda os testes da tela (precisa do Node)
+	@echo   make test-ui   - roda os testes dos calculos da tela (precisa do Node)
+	@echo   make test-page - usa a pagina num navegador (instala o Playwright, precisa do Chrome ou do Edge)
 	@echo   make clean     - remove o venv e caches
 
 install: ## Cria o venv e instala dependências
@@ -46,8 +47,12 @@ test: ## Suite de testes do engine
 test-db: db-up ## Suite completa, com os testes que precisam do Postgres
 	$(PY) -m pytest -q --postgres
 
-test-ui: ## Testes da tela
+test-ui: ## Testes dos cálculos da tela
 	node --test "tests/ui/*.test.js"
+
+test-page: ## A página num navegador de verdade
+	$(PY) -m pip install -q -e ".[dev,page]"
+	$(PY) -m pytest -q --page tests/test_page.py
 
 # Alvo pensado para o cmd.exe (shell padrão do make no Windows).
 clean: ## Remove venv e caches

@@ -4,8 +4,6 @@ import math
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -22,12 +20,6 @@ VEHICLE = dict(
     a_lat_max=13.0, cd_a=1.0, cl_a=1.2, crr=0.012, v_max=85.0,
 )
 CONTROL_POINTS = [dict(s=s, alpha=0.0) for s in (100.0, 900.0, 1700.0)]
-
-
-@compiles(JSONB, "sqlite")
-def _jsonb_as_json(element, compiler, **kwargs):
-    # Os testes usam SQLite em memória, para não depender do Docker.
-    return "JSON"
 
 
 @pytest.fixture

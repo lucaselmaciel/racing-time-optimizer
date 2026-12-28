@@ -60,9 +60,17 @@ Configuração via `.env` (copie de `.env.example`):
 .\.venv\Scripts\python -m pytest
 .\.venv\Scripts\python -m pytest --postgres   # inclui os de banco; precisa do Postgres no ar
 node --test "tests/ui/*.test.js"              # movimento e modelos do carro; precisa do Node 21+, sem instalar pacotes
+.\.venv\Scripts\pip install -e ".[dev,page]"  # só na primeira vez, para o comando abaixo
+.\.venv\Scripts\python -m pytest --page tests/test_page.py   # a página num navegador; precisa do Chrome ou do Edge
 ```
 
-Ou `make test`, `make test-db` e `make test-ui`. Os testes de banco criam bancos próprios no servidor e os apagam no fim,
+Ou `make test`, `make test-db`, `make test-ui` e `make test-page`.
+
+O teste da página sobe o app com um banco temporário e o usa como uma pessoa: otimiza, arrasta pontos, salva, compara
+com a pole e clica nos gráficos. Qualquer erro no console ou pedido recusado também o faz falhar, e a imagem da tela no
+momento da falha fica em `test-results/`. No GitHub, ela vem anexada à execução.
+
+Os testes de banco criam bancos próprios no servidor e os apagam no fim,
 sem mexer nos seus dados. Eles atualizam um banco antigo até a versão atual: ao criar uma coluna em `app/models.py`,
 acrescente o `ALTER TABLE` em `migrate()`, no `app/seed.py`, ou eles falham.
 
