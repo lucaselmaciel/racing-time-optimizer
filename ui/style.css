@@ -103,7 +103,17 @@ main {
 .g-meter { width: 64px; height: 64px; fill: none; stroke: rgba(255, 255, 255, 0.28); }
 .g-meter .g-dot { fill: #ffffff; stroke: none; }
 
-.drive-controls { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; }
+/* À direita do relógio; em janela estreita, os botões passam para a linha de baixo. */
+.drive-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  max-width: calc(100% - 200px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
 .drive-controls button { height: 32px; padding: 0 10px; }
 
 .line-accelerate { background: #3dcc6b; }
@@ -147,6 +157,8 @@ main {
   font-size: 16px;
   line-height: 1;
 }
+
+.zoom-controls .group-start { margin-top: 8px; }
 
 .hint { color: var(--muted); font-size: 12px; margin: 6px 2px 14px; }
 

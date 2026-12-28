@@ -22,6 +22,8 @@ const state = {
   reference: null,
   carLaps: new Map(), // melhor volta de cada carro já comparado, por pista e parâmetros
   comparison: null,   // resultado de compareLaps, refeito a cada render
+  done: [],           // passos que dá para desfazer: {name, before}, ver `takeSnapshot`
+  undone: [],         // passos desfeitos, para refazer
   drag: null,         // índice do ponto arrastado
   hoverPoint: null,   // índice do ponto sob o mouse
   chartHover: null,   // índice do sample sob o mouse nos gráficos
@@ -174,6 +176,89 @@ function hitControlPoint(sx, sy) {
     if ((px - sx) ** 2 + (py - sy) ** 2 < 10 ** 2) return i;
   }
   return null;
+}
+
+// ---------- Desfazer e refazer ----------
+const MAX_STEPS = 100;
+
+// O que um passo muda, para poder voltar: sempre os pontos; `line`, qual traçado eles são;
+// `wing`, a asa do carro. Os pontos nunca mudam no lugar, só são trocados: basta copiar a lista.
+function takeSnapshot({ line = false, wing = false } = {}) {
+  const snapshot = { points: [...state.controlPoints] };
+  if (line) {
+    snapshot.line = {
+      id: state.trajectoryId, name: $("trajectory-name").value, previousPoints: state.previousPoints,
+      comparesPrevious: Boolean(state.reference) && state.reference.value === "previous",
+    };
+  }
+  if (wing) {
+    const { id, cl_a, cd_a } = state.vehicle;
+    snapshot.wing = { vehicleId: id, cl_a, cd_a, base: state.wingBase, name: $("vehicle-name").value };
+  }
+  return snapshot;
+}
+
+function restoreSnapshot({ points, line, wing }) {
+  state.controlPoints = [...points];
+  state.hoverPoint = null;
+  if (line) {
+    // Um traçado renomeado aparece com o nome de agora; um excluído não volta à lista.
+    const saved = state.trajectories.find((t) => t.id === line.id);
+    const input = $("trajectory-name"), typed = input.value.trim();
+    const isTyped = typed && typed !== state.suggestedName && !state.trajectories.some((t) => t.name === typed);
+    if (!isTyped) input.value = saved ? saved.name : line.name;
+    state.trajectoryId = saved ? saved.id : null;
+    $("trajectory-select").value = saved ? String(saved.id) : "";
+    state.previousPoints = line.previousPoints;
+    // Outra comparação, escolhida pela pessoa, continua.
+    if (!state.reference || state.reference.value === "previous") selectReference(line.comparesPrevious ? "previous" : "");
+    fillReferenceOptions();
+  }
+  // Se o carro já é outro, a asa que está nele não tem a ver com este passo.
+  if (wing && wing.vehicleId === state.vehicle.id) {
+    Object.assign(state.vehicle, { cl_a: wing.cl_a, cd_a: wing.cd_a });
+    state.wingBase = wing.base;
+    vehicleToForm();
+    if ([state.suggestedVehicle, ""].includes($("vehicle-name").value.trim())) $("vehicle-name").value = wing.name;
+  }
+}
+
+function remember(name, before) {
+  state.done.push({ name, before });
+  if (state.done.length > MAX_STEPS) state.done.shift();
+  state.undone = [];
+  showHistory();
+}
+
+// Os passos são da linha que está na tela: outra pista ou outro traçado começa do zero.
+function forgetHistory() {
+  state.done = [];
+  state.undone = [];
+  showHistory();
+}
+
+const historyIsBusy = () => state.drag !== null || $("optimize").disabled;
+
+// Passa o último passo de uma lista para a outra, guardando no lugar dele o estado de agora.
+async function travel(from, to, verb) {
+  if (from.length === 0 || historyIsBusy()) return;
+  const { name, before } = from.pop();
+  to.push({ name, before: takeSnapshot({ line: Boolean(before.line), wing: Boolean(before.wing) }) });
+  restoreSnapshot(before);
+  render();
+  await recompute();
+  setStatus(`${verb}: ${name}`);
+}
+
+const undo = () => travel(state.done, state.undone, "desfeito");
+const redo = () => travel(state.undone, state.done, "refeito");
+
+function showHistory() {
+  for (const [id, steps, verb, keys] of [["undo", state.done, "Desfazer", "Ctrl+Z"], ["redo", state.undone, "Refazer", "Ctrl+Y"]]) {
+    const last = steps[steps.length - 1];
+    $(id).disabled = !last || $("optimize").disabled;
+    $(id).title = `${verb}${last ? `: ${last.name}` : ""} (${keys})`;
+  }
 }
 
 // ---------- Render: pista ----------
@@ -887,6 +972,7 @@ function render() {
   $("lap-delta").textContent = cmp ? `${formatDelta(state.lap.lap_time - referenceLap.lap_time, 2)} s vs ${referenceName()}` : "";
   document.querySelectorAll(".reference-name").forEach((element) => { element.textContent = referenceName(); });
   drawTrack();
+  showHistory();
   showSectors();
   drawSpeedChart();
   drawDeltaChart();
@@ -982,7 +1068,7 @@ function startDriveView() {
   } catch (err) {
     // Sem WebGL 2 o resto da página continua funcionando.
     $("drive-message").textContent = `Não dá para mostrar o carro na pista: ${err.message}.`;
-    $("drive-play").disabled = $("drive-camera").disabled = true;
+    $("drive-restart").disabled = $("drive-play").disabled = $("drive-camera").disabled = true;
   }
 }
 
@@ -1055,6 +1141,7 @@ async function loadTrack(trackId) {
   updateGains();
   state.previousPoints = null;
   state.reference = null;
+  forgetHistory();
   if (kept) selectReference(kept);
   fitView();
   await loadTrajectories();
@@ -1104,6 +1191,7 @@ async function init() {
 
 // ---------- Eventos: canvas da pista ----------
 let dragThrottle = 0;
+let dragStart = null; // {name, before}: o passo que o arraste vai virar, se mudar alguma coisa
 
 trackCanvas.addEventListener("mousedown", (e) => {
   if (!state.track) return;
@@ -1118,6 +1206,7 @@ trackCanvas.addEventListener("mousedown", (e) => {
   }
   if (e.button !== 0) return;
   const hit = hitControlPoint(sx, sy);
+  dragStart = { name: hit !== null ? "mover ponto" : "criar ponto", before: takeSnapshot() };
   if (hit !== null) {
     state.drag = hit;
   } else {
@@ -1168,6 +1257,9 @@ window.addEventListener("mouseup", () => {
   }
   if (state.drag !== null) {
     state.drag = null;
+    const { name, before } = dragStart;
+    const changed = state.controlPoints.some((point, i) => point !== before.points[i]);
+    if (changed) remember(name, before);
     recompute();
   }
 });
@@ -1190,9 +1282,23 @@ trackCanvas.addEventListener("dblclick", (e) => {
   const rect = trackCanvas.getBoundingClientRect();
   const hit = hitControlPoint(e.clientX - rect.left, e.clientY - rect.top);
   if (hit !== null) {
+    remember("remover ponto", takeSnapshot());
     state.controlPoints.splice(hit, 1);
     recompute();
   }
+});
+
+$("undo").addEventListener("click", undo);
+$("redo").addEventListener("click", redo);
+
+window.addEventListener("keydown", (e) => {
+  // Num campo de texto, Ctrl+Z é do próprio campo.
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.target.matches("input")) return;
+  const key = e.key.toLowerCase();
+  if (key !== "z" && key !== "y") return;
+  e.preventDefault();
+  if (key === "y" || e.shiftKey) redo();
+  else undo();
 });
 
 // ---------- Eventos: gráficos ----------
@@ -1261,6 +1367,7 @@ sectorButtons.forEach((button, i) => {
 });
 
 // ---------- Eventos: visão do carro ----------
+$("drive-restart").addEventListener("click", () => driveView.seek(0));
 $("drive-play").addEventListener("click", () => { driveView.toggle(); updateDriveControls(); });
 $("drive-camera").addEventListener("click", () => { driveView.nextCamera(); updateDriveControls(); });
 
@@ -1296,6 +1403,7 @@ $("trajectory-select").addEventListener("change", (e) => {
     state.controlPoints = tr.control_points.map((cp) => ({ ...cp }));
     $("trajectory-name").value = tr.name;
   }
+  forgetHistory();
   recompute();
 });
 
@@ -1311,11 +1419,13 @@ function startNewTrajectory(name) {
   $("trajectory-select").value = "";
 }
 
-// `done` e `against`: o que dizer no fim, e com o que a volta nova é comparada.
-async function optimizeLine(done, against) {
+// `done` e `against`: o que dizer no fim, e com o que a volta nova é comparada. `remembered`:
+// quem chamou já guardou o passo, por ter mudado mais que o traçado.
+async function optimizeLine(done, against, remembered = false) {
   if (!state.track || !state.vehicle) return;
   const btn = $("optimize");
   btn.disabled = true;
+  showHistory();
   setStatus("otimizando traçado para este veículo…");
   try {
     const before = state.lap ? { controlPoints: state.controlPoints, lapTime: state.lap.lap_time } : null;
@@ -1323,6 +1433,7 @@ async function optimizeLine(done, against) {
       track_id: state.track.id,
       vehicle: state.vehicle,
     });
+    if (!remembered) remember("otimizar traçado", takeSnapshot({ line: true }));
     if (before) {
       // Compara com a linha de antes, a não ser que já haja um traçado salvo escolhido.
       state.previousPoints = before.controlPoints;
@@ -1354,6 +1465,7 @@ $("test-wings").addEventListener("click", testWings);
 
 $("use-wing").addEventListener("click", () => {
   const { cl_a, cd_a } = fastestWing();
+  remember("usar a asa ideal", takeSnapshot({ line: true, wing: true }));
   Object.assign(state.vehicle, { cl_a, cd_a });
   vehicleToForm();
   // Um original com a asa desta pista é outro carro: já sugere o nome, se nenhum foi digitado.
@@ -1361,7 +1473,7 @@ $("use-wing").addEventListener("click", () => {
   if (state.vehicle.original && [state.suggestedVehicle, ""].includes(input.value.trim())) {
     input.value = state.suggestedVehicle = `${state.vehicle.name} — ${state.track.name}`;
   }
-  optimizeLine("asa ideal no carro", "asa e linha anteriores");
+  optimizeLine("asa ideal no carro", "asa e linha anteriores", true);
 });
 
 // Recarrega a lista e volta para o traçado `id`, mantendo os pontos que estão na tela.
@@ -1429,6 +1541,7 @@ $("delete-trajectory").addEventListener("click", async () => {
   try {
     await api(`/api/trajectories/${selected.id}`, { method: "DELETE" });
     await loadTrajectories();
+    forgetHistory();
     await recompute();
     setStatus(`traçado "${selected.name}" excluído`);
   } catch (err) {

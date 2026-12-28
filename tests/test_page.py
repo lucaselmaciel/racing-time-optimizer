@@ -325,6 +325,124 @@ def test_points_can_be_added_dragged_and_removed(page):
     wait_for_lap(page)
 
 
+def shown_line(page):
+    """O que o desfazer precisa trazer de volta: pontos, traçado, asa e comparação."""
+    wait_for_lap(page)
+    return page.evaluate("""() => ({
+        points: state.controlPoints, lap: state.lap && state.lap.lap_time, line: state.trajectoryId,
+        chosen: $("trajectory-select").value, name: $("trajectory-name").value,
+        wing: [state.vehicle.cl_a, state.vehicle.cd_a, state.wingBase], car: $("vehicle-name").value,
+        reference: $("reference-select").value, delta: $("lap-delta").textContent,
+    })""")
+
+
+def test_undo_and_redo_go_through_every_step(page):
+    choose(page, "#vehicle-select", "Fórmula 1 2025")
+    undo, redo, status = page.locator("#undo"), page.locator("#redo"), page.locator("#status")
+    expect(undo).to_be_disabled()
+    steps, seen = [], [shown_line(page)]
+
+    def step(name):
+        steps.append(name)
+        expect(undo).to_have_attribute("title", f"Desfazer: {name} (Ctrl+Z)")
+        seen.append(shown_line(page))
+
+    # Um arraste inteiro é um passo só, e um clique que não muda nada não é passo.
+    x, y = control_point(page, 6)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.up()
+    expect(undo).to_be_disabled()
+    page.mouse.down()
+    page.mouse.move(x + 5, y + 5, steps=5)
+    page.mouse.up()
+    step("mover ponto")
+    removed = control_point(page, 12)
+    page.mouse.dblclick(*removed)
+    expect(page.locator("#stat-points")).to_have_text("23")
+    step("remover ponto")
+    page.mouse.click(*removed)
+    expect(page.locator("#stat-points")).to_have_text("24")
+    step("criar ponto")
+    optimize(page)
+    step("otimizar traçado")
+    page.get_by_role("button", name="Testar asas").click()
+    page.get_by_role("button", name="Usar esta asa").click()
+    expect(status).to_contain_text("asa ideal no carro")
+    step("usar a asa ideal")
+    assert len({json.dumps(state) for state in seen}) == len(seen)
+
+    for name, state in zip(reversed(steps), reversed(seen[:-1])):
+        page.keyboard.press("Control+z")
+        expect(status).to_have_text(f"desfeito: {name}")
+        assert shown_line(page) == state, name
+    expect(undo).to_be_disabled()
+    for name, state in zip(steps, seen[1:]):
+        page.keyboard.press("Control+y") if name != "criar ponto" else page.keyboard.press("Control+Shift+z")
+        expect(status).to_have_text(f"refeito: {name}")
+        assert shown_line(page) == state, name
+    expect(redo).to_be_disabled()
+
+    # Um passo novo depois de desfazer apaga o que havia para refazer.
+    undo.click()
+    expect(status).to_have_text("desfeito: usar a asa ideal")
+    redo.click()
+    expect(status).to_have_text("refeito: usar a asa ideal")
+    undo.click()
+    expect(redo).to_be_enabled()
+    page.mouse.dblclick(*control_point(page, 3))
+    expect(redo).to_be_disabled()
+
+
+def test_undo_respects_what_changed_in_between(page):
+    undo, status = page.locator("#undo"), page.locator("#status")
+    choose(page, "#vehicle-select", "Fórmula 1 2025")
+    page.get_by_role("button", name="Testar asas").click()
+    page.get_by_role("button", name="Usar esta asa").click()
+    expect(status).to_contain_text("asa ideal no carro")
+    wait_for_lap(page)
+
+    # Outro carro foi escolhido: desfazer traz a linha de antes, e não a asa do primeiro.
+    choose(page, "#vehicle-select", "GT (grip moderado)")
+    page.keyboard.press("Control+z")
+    expect(status).to_have_text("desfeito: usar a asa ideal")
+    expect(page.locator("#stat-points")).to_have_text("24")
+    assert page.locator('[data-param="cl_a"]').input_value() == "1.2"
+
+    # Num campo de texto, Ctrl+Z é do campo.
+    optimize(page)
+    page.locator("#trajectory-name").press("Control+z")
+    expect(page.locator("#stat-points")).not_to_have_text("24")
+    expect(undo).to_be_enabled()
+
+    # Outro traçado e outra pista começam sem histórico.
+    page.select_option("#trajectory-select", "")
+    expect(undo).to_be_disabled()
+    choose(page, "#track-select", "Norisring")
+    optimize(page)
+    expect(undo).to_be_enabled()
+    choose(page, "#track-select", "Spa")
+    expect(undo).to_be_disabled()
+
+
+def test_restarts_the_lap(page):
+    choose(page, "#reference-select", "Kart")
+    clock, since = page.locator("#drive-time"), page.locator("#drive-gap-since")
+    page.locator("#speed-canvas").click(position=dict(x=400, y=80))
+    expect(clock).not_to_have_text("0:00.00")
+    expect(since).to_contain_text("desde o km")
+    page.get_by_role("button", name="Reiniciar").click()
+    expect(clock).to_have_text("0:00.00")
+    expect(since).to_have_text("desde a largada")
+    # Andando, ele recomeça e segue.
+    page.locator("#drive-play").click()
+    page.wait_for_function("driveView.clock > 1.5")
+    page.get_by_role("button", name="Reiniciar").click()
+    page.wait_for_function("driveView.clock > 0 && driveView.clock < 1")
+    expect(page.locator("#drive-play")).to_contain_text("Pausar")
+    page.locator("#drive-play").click()
+
+
 def test_lines_are_saved_renamed_and_deleted(page):
     status, saved = page.locator("#status"), page.locator("#trajectory-select option")
     answers = []
