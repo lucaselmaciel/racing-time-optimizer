@@ -24,10 +24,11 @@ NAME = "Fórmula 1 2025"
 MASS = 808.0
 # Acima da maior velocidade medida: quem limita a reta é o arrasto.
 V_MAX = 100.0
+WIDTH = 2.0  # máximo do regulamento de 2025 (m)
 # O ajuste do grip depende da linha, que depende do grip.
 ITERATIONS = 4
 
-START = replace(Vehicle(**VEHICLES[0]), name=NAME, mass=MASS, v_max=V_MAX)
+START = replace(Vehicle(**VEHICLES[0]), name=NAME, mass=MASS, v_max=V_MAX, width=WIDTH)
 
 
 def cornering_grip(vehicle: Vehicle, real: np.ndarray, model: np.ndarray) -> np.ndarray:
@@ -117,6 +118,7 @@ def build_calibration(used: list[RealLap], vehicle: Vehicle, errors: np.ndarray)
         ["Teto de freada", f"{number(vehicle.a_brake_cap)} m/s²", "freadas acima de 220 km/h"],
         ["Grip lateral", f"{number(vehicle.a_lat_max)} m/s²", "velocidade mínima nas curvas"],
         ["Cl·A", f"{number(vehicle.cl_a, 2)} m²", "junto com o grip lateral"],
+        ["Largura", f"{number(vehicle.width)} m", "fixada: máximo do regulamento"],
         ["Rolamento", number(vehicle.crr, 3), "o mesmo dos outros veículos"],
         ["Velocidade máxima", f"{number(vehicle.v_max * 3.6, 0)} km/h", "acima da medida: quem limita é o arrasto"],
     ]

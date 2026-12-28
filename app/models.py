@@ -4,6 +4,8 @@ from sqlalchemy import DateTime, Float, ForeignKey, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from engine.vehicle import DEFAULT_WIDTH
+
 from app.db import Base
 
 
@@ -37,6 +39,7 @@ class Vehicle(Base):
     crr: Mapped[float] = mapped_column(Float, default=0.0)
     v_max: Mapped[float] = mapped_column(Float, default=100.0)
     a_brake_cap: Mapped[float | None] = mapped_column(Float, default=None)
+    width: Mapped[float] = mapped_column(Float, default=DEFAULT_WIDTH)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

@@ -41,6 +41,7 @@ def vehicle_from_row(row: models.Vehicle) -> Vehicle:
         crr=row.crr,
         v_max=row.v_max,
         a_brake_cap=row.a_brake_cap,
+        width=row.width,
     )
 
 
@@ -59,8 +60,10 @@ def compute_lap(track: Track, vehicle: Vehicle, control_points: list, n_samples:
         a_list.append(a)
     s_ctrl = np.array(s_list)
     alphas = np.array(a_list)
-    alphas = clamp_alphas(track, s_ctrl, alphas)
-    raceline = raceline_from_alphas(track, s_ctrl, alphas, n_samples=n_samples * _OVERSAMPLING)
+    # Um traçado feito para um carro estreito é puxado para dentro quando o carro é largo.
+    margin = vehicle.edge_margin
+    alphas = clamp_alphas(track, s_ctrl, alphas, margin)
+    raceline = raceline_from_alphas(track, s_ctrl, alphas, n_samples=n_samples * _OVERSAMPLING, margin=margin)
     result = solve(vehicle, raceline)
     return raceline, result
 

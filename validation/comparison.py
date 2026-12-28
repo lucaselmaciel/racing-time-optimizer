@@ -54,7 +54,9 @@ def real_lap(name: str) -> RealLap:
 def model_lap(name: str, vehicle: Vehicle) -> ModelLap:
     """Volta do veículo no traçado otimizado para ele."""
     real = real_lap(name)
-    line = raceline_from_alphas(real.track, *optimize_lap_time(real.track, vehicle), n_samples=2400)
+    line = raceline_from_alphas(
+        real.track, *optimize_lap_time(real.track, vehicle), n_samples=2400, margin=vehicle.edge_margin
+    )
     result = solve(vehicle, line)
     speed = np.interp(real.on_track.station, line.station, result.v, period=real.track.length)
     # O ápice do modelo pode ficar alguns metros antes ou depois: vale o mínimo em ±60 m.

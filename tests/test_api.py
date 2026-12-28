@@ -1,3 +1,5 @@
+import math
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -11,6 +13,7 @@ from app.db import Base, get_db
 from app.main import app
 from app.seed import VEHICLES
 from engine import load_track_csv
+from engine.vehicle import DEFAULT_WIDTH
 
 VEHICLE = dict(
     name="GT", mass=1300.0, power=370_000.0, a_accel_max=9.0, a_brake_max=14.0,
@@ -68,12 +71,33 @@ def test_lap_time_barely_depends_on_returned_samples(client):
     assert coarse["lap_time"] == pytest.approx(fine["lap_time"], rel=0.003)
 
 
-@pytest.mark.parametrize("field, value", [("v_max", 0), ("mass", 0), ("a_brake_cap", 0), ("cd_a", -0.1), ("crr", -0.01)])
+@pytest.mark.parametrize("field, value", [("v_max", 0), ("mass", 0), ("a_brake_cap", 0), ("cd_a", -0.1), ("crr", -0.01), ("width", 0), ("width", 4.1)])
 def test_rejects_impossible_vehicle(client, field, value):
     for path in ("/api/laptime", "/api/optimize"):
         response = client.post(path, json=lap_payload(**{field: value}))
         assert response.status_code == 422
         assert response.json()["detail"][0]["loc"][-1] == field
+
+
+def test_whole_car_stays_on_track(client):
+    # Os pontos pedem a borda da pista; quanto mais largo o carro, mais para dentro ele fica.
+    track = client.get("/api/tracks/1").json()
+    index = 300
+    points = [dict(s=track["s"][i], alpha=100.0 if i == index else 0.0) for i in (100, index, 500, 800)]
+
+    def reach(width):
+        lap = client.post("/api/laptime", json={**lap_payload(width=width), "control_points": points, "n_samples": 3000}).json()
+        distance = [math.hypot(x - track["x"][index], y - track["y"][index]) for x, y in zip(lap["x"], lap["y"])]
+        return min(distance)
+
+    for width in (0.7, 2.0):
+        assert reach(width) == pytest.approx(track["w_right"][index] - 0.5 * width, abs=0.05)
+
+
+def test_width_is_saved_and_has_a_default(client):
+    assert client.post("/api/vehicles", json=VEHICLE).json()["width"] == DEFAULT_WIDTH
+    saved = client.post("/api/vehicles", json={**VEHICLE, "name": "Moto", "width": 0.7}).json()
+    assert client.get(f"/api/vehicles/{saved['id']}").json()["width"] == 0.7
 
 
 def test_brake_cap_is_optional_and_slows_the_lap(client):

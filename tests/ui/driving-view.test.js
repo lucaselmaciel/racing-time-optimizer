@@ -86,7 +86,11 @@ test("an unknown name falls back to the parameters", () => {
 
 test("car meshes are complete", () => {
   for (const shape of CAR_SHAPES) {
-    const { body, brakes, wheels } = shape.build();
+    const { body, brakes, wheels, width } = shape.build();
+    // A largura declarada é a do desenho, medida nas rodas.
+    const tyre = (wheel) => Math.max(...wheel.mesh.data.filter((_, i) => i % 10 === 1));
+    const drawn = 2 * Math.max(...wheels.map((wheel) => Math.abs(wheel.y) + tyre(wheel)));
+    if (wheels.length === 4) closeTo(width, drawn, 0.06, "width");
     for (const mesh of [body, brakes, ...wheels.map((wheel) => wheel.mesh)]) {
       assert.ok(mesh.data.length > 0 && mesh.data.length % 30 === 0);
       assert.ok(mesh.data.every(Number.isFinite));

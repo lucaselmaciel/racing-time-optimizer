@@ -8,7 +8,9 @@ from scipy.interpolate import CubicSpline
 from engine.qp import solve_cyclic_box_qp
 from engine.track import Track
 
-EDGE_MARGIN = 0.5  # distância mínima do centro do carro até a borda (m)
+# Distância mínima do centro do carro até a borda (m), quando não há um veículo definido.
+# Com veículo, use `Vehicle.edge_margin`.
+EDGE_MARGIN = 0.5
 
 
 @dataclass
