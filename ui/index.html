@@ -114,6 +114,20 @@
           <div id="wing-tooltip" class="tooltip" hidden></div>
         </div>
       </div>
+      <div id="ranking" class="chart-panel ranking" hidden>
+        <div class="chart-head">
+          <h2>Tempos nesta pista</h2>
+          <button id="compute-ranking">Calcular tempos</button>
+        </div>
+        <p class="chart-note" id="ranking-intro">Põe todos os veículos, originais e salvos, em ordem de volta, cada um no melhor traçado para ele. Leva alguns segundos.</p>
+        <div id="ranking-result" hidden>
+          <table>
+            <thead><tr><th></th><th>Veículo</th><th>Volta</th><th>Diferença</th><th>Máxima</th></tr></thead>
+            <tbody id="ranking-rows"></tbody>
+          </table>
+          <p class="chart-note">Clique em um veículo para comparar com ele. Todos entram como estão salvos: as mudanças do painel não contam.</p>
+        </div>
+      </div>
     </section>
 
     <aside class="sidebar">
