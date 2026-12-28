@@ -140,6 +140,14 @@
       <div class="field">
         <label for="vehicle-select">Veículo</label>
         <select id="vehicle-select"></select>
+        <div class="row">
+          <input type="text" id="vehicle-name" placeholder="nome para salvar" maxlength="100" aria-label="Nome do veículo">
+          <button id="save-vehicle" title="Salva a configuração que está no painel. Os veículos originais não mudam: ela vira outro veículo">Salvar</button>
+        </div>
+        <div class="row row-split">
+          <button id="rename-vehicle" title="Troca o nome do veículo selecionado pelo nome digitado. Só para os que você salvou">Renomear</button>
+          <button id="delete-vehicle" title="Exclui o veículo selecionado. Só para os que você salvou">Excluir</button>
+        </div>
       </div>
 
       <button id="optimize" class="primary">⏱ Otimizar traçado</button>

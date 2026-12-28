@@ -351,6 +351,85 @@ def test_lines_are_saved_renamed_and_deleted(page):
     expect(saved).to_have_count(before)
 
 
+def test_vehicles_are_saved_renamed_and_deleted(page):
+    status, name = page.locator("#status"), page.locator("#vehicle-name")
+    mine = page.locator('#vehicle-select optgroup[label="Meus veículos"] option')
+    param = lambda field: page.locator(f'[data-param="{field}"]')
+    answers = []
+    page.on("dialog", lambda dialog: dialog.accept() if answers.pop(0) else dialog.dismiss())
+    choose(page, "#vehicle-select", "Fórmula 1 2025")
+    for button in ("#rename-vehicle", "#delete-vehicle"):
+        expect(page.locator(button)).to_be_disabled()
+
+    # Um original não é alterado: sem nome, ou com o nome dele, nada é salvo.
+    param("mass").fill("790.5")
+    param("power_kw").fill("483.4")
+    page.click("#save-vehicle")
+    expect(status).to_contain_text("digite um nome")
+    name.fill("Fórmula 1 2025")
+    page.click("#save-vehicle")
+    expect(status).to_contain_text("é um veículo original")
+    expect(mine).to_have_count(0)
+
+    wait_for_lap(page)
+    lap = text(page, "#lap-time")
+    name.fill("F1 leve")
+    page.click("#save-vehicle")
+    expect(status).to_have_text('veículo "F1 leve" salvo')
+    expect(mine).to_have_text(["F1 leve"])
+    page.reload()
+    wait_for_lap(page)
+    assert text(page, "#lap-time") != lap
+    choose(page, "#vehicle-select", "F1 leve")
+    assert text(page, "#lap-time") == lap
+    assert (param("mass").input_value(), param("power_kw").input_value()) == ("790.5", "483.4")
+
+    # Mesmo nome: pergunta antes de substituir.
+    param("mass").fill("780")
+    answers.append(False)
+    page.click("#save-vehicle")
+    assert answers == [] and "salvo" not in text(page, "#status")
+
+    # Renomear não salva o que está em edição, nem o tira da tela.
+    name.fill("F1 de teste")
+    page.click("#rename-vehicle")
+    expect(status).to_have_text('veículo "F1 leve" renomeado para "F1 de teste"')
+    expect(mine).to_have_text(["F1 de teste"])
+    assert param("mass").input_value() == "780"
+    choose(page, "#vehicle-select", "Kart")
+    choose(page, "#vehicle-select", "F1 de teste")
+    assert param("mass").input_value() == "790.5"
+
+    answers.append(True)
+    page.click("#delete-vehicle")
+    expect(status).to_have_text('veículo "F1 de teste" excluído')
+    expect(mine).to_have_count(0)
+    expect(name).to_have_value("")
+
+
+def test_saved_car_remembers_the_wing_it_came_from(page):
+    choose(page, "#vehicle-select", "Fórmula 1 2025")
+    test, summary = page.get_by_role("button", name="Testar asas"), page.locator("#wing-summary")
+    test.click()
+    page.get_by_role("button", name="Usar esta asa").click()
+    expect(page.locator("#status")).to_contain_text("asa ideal no carro")
+    wait_for_lap(page)
+    expect(page.locator("#vehicle-name")).to_have_value("Fórmula 1 2025 — Monza")
+    page.click("#save-vehicle")
+    expect(page.locator("#status")).to_contain_text("salvo")
+    # Salvar não muda o carro: o resultado continua na tela.
+    expect(summary).to_contain_text("já é a ideal")
+
+    page.reload()
+    wait_for_lap(page)
+    choose(page, "#vehicle-select", "Fórmula 1 2025 — Monza")
+    test.click()
+    expect(summary).to_contain_text("já é a ideal")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.click("#delete-vehicle")
+    expect(page.locator("#status")).to_contain_text("excluído")
+
+
 def test_compares_with_the_pole(page):
     pole = page.locator("#reference-select option", has_text="pole de 2025")
     choose(page, "#track-select", "Norisring")

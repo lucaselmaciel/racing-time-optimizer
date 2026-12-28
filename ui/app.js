@@ -12,6 +12,7 @@ const state = {
   trajectories: [],
   trajectoryId: null,
   suggestedName: null, // nome proposto pela última otimização
+  suggestedVehicle: null, // nome proposto para o carro que recebeu a asa ideal
   controlPoints: [],  // [{s, alpha}]
   lap: null,          // resposta de /api/laptime
   previousPoints: null, // pontos de antes da última otimização
@@ -578,6 +579,12 @@ function showGains(gains) {
 // ideal seria outra a cada clique.
 const wingRequest = () => ({ track_id: state.track.id, vehicle: { ...state.vehicle, ...state.wingBase } });
 
+// O que muda a resposta: salvar ou renomear o carro não muda.
+function wingKey({ track_id, vehicle }) {
+  const { id, name, original, base_cl_a, base_cd_a, ...params } = vehicle;
+  return JSON.stringify([track_id, params]);
+}
+
 const fastestWing = () => state.wing.laps.reduce((a, b) => (b.lap_time < a.lap_time ? b : a));
 
 // A asa que está no carro: a de base, ou uma da curva.
@@ -587,12 +594,12 @@ function currentWing() {
 }
 
 async function testWings() {
-  const request = wingRequest(), key = JSON.stringify(request);
+  const request = wingRequest(), key = wingKey(request);
   $("test-wings").disabled = true;
   $("test-wings").textContent = "Testando…";
   try {
     state.wing = { key, laps: await postJSON("/api/wing", request) };
-    const same = key === JSON.stringify(wingRequest());
+    const same = key === wingKey(wingRequest());
     setStatus(same ? "asas testadas" : "o carro ou a pista mudou durante o teste das asas: teste de novo", !same);
   } catch (err) {
     setStatus(err.message, true);
@@ -619,7 +626,7 @@ function wingSummary(best, current) {
 // O resultado só vale para a pista e o carro do teste: qualquer outra mudança o esconde.
 function showWing() {
   $("wing").hidden = !state.track || !state.vehicle || !(state.vehicle.cl_a > 0);
-  const valid = Boolean(state.wing) && !$("wing").hidden && state.wing.key === JSON.stringify(wingRequest());
+  const valid = Boolean(state.wing) && !$("wing").hidden && state.wing.key === wingKey(wingRequest());
   $("wing-result").hidden = !valid;
   $("wing-intro").hidden = valid;
   if (!valid) return;
@@ -845,10 +852,26 @@ function render() {
   }
 }
 
+function fillVehicleOptions() {
+  const groups = [["Meus veículos", false], ["Originais", true]].map(([label, original]) => {
+    const group = document.createElement("optgroup");
+    group.label = label;
+    const vehicles = state.vehicles.filter((vehicle) => vehicle.original === original);
+    group.append(...vehicles.map(({ name, id }) => new Option(name, String(id))));
+    return group;
+  });
+  $("vehicle-select").replaceChildren(...groups.filter((group) => group.children.length > 0));
+}
+
 function pickVehicle(vehicle) {
   state.vehicle = { ...vehicle };
-  state.wingBase = { cl_a: vehicle.cl_a, cd_a: vehicle.cd_a };
+  // Um carro salvo com a asa ideal guarda também a asa de que ela partiu.
+  state.wingBase = { cl_a: vehicle.base_cl_a ?? vehicle.cl_a, cd_a: vehicle.base_cd_a ?? vehicle.cd_a };
   vehicleToForm();
+  $("vehicle-select").value = String(vehicle.id);
+  // Um original é salvo com outro nome: o campo começa vazio.
+  $("vehicle-name").value = vehicle.original ? "" : vehicle.name;
+  $("rename-vehicle").disabled = $("delete-vehicle").disabled = vehicle.original;
 }
 
 // Veículo: linhas do formulário ↔ objeto (com conversões kW / km/h).
@@ -856,7 +879,7 @@ function vehicleToForm() {
   const v = state.vehicle;
   const set = (p, val) => { document.querySelector(`[data-param="${p}"]`).value = val; };
   set("mass", v.mass);
-  set("power_kw", Math.round(v.power / 1000));
+  set("power_kw", Number((v.power / 1000).toFixed(3)));
   set("a_accel_max", v.a_accel_max);
   set("a_brake_max", v.a_brake_max);
   set("a_brake_cap", v.a_brake_cap ?? "");
@@ -864,7 +887,7 @@ function vehicleToForm() {
   set("cd_a", v.cd_a);
   set("cl_a", v.cl_a);
   set("crr", v.crr);
-  set("v_max_kmh", Math.round(v.v_max * 3.6));
+  set("v_max_kmh", Number((v.v_max * 3.6).toFixed(3)));
   set("width", v.width);
   set("kerb_use", v.kerb_use);
 }
@@ -1002,15 +1025,15 @@ async function loadTrajectories() {
   }
 }
 
+const firstVehicle = () => state.vehicles.find((vehicle) => vehicle.original) || state.vehicles[0];
+
 async function init() {
   try {
     [state.tracks, state.vehicles] = await Promise.all([api("/api/tracks"), api("/api/vehicles")]);
     const trackSel = $("track-select");
     state.tracks.forEach((t) => trackSel.add(new Option(`${t.name} (${(t.length / 1000).toFixed(1)} km)`, String(t.id))));
-    const vehicleSel = $("vehicle-select");
-    state.vehicles.forEach((v) => vehicleSel.add(new Option(v.name, String(v.id))));
-
-    if (state.vehicles.length > 0) pickVehicle(state.vehicles[0]);
+    fillVehicleOptions();
+    if (state.vehicles.length > 0) pickVehicle(firstVehicle());
     if (state.tracks.length > 0) {
       await loadTrack(state.tracks[0].id);
     } else {
@@ -1275,6 +1298,11 @@ $("use-wing").addEventListener("click", () => {
   const { cl_a, cd_a } = fastestWing();
   Object.assign(state.vehicle, { cl_a, cd_a });
   vehicleToForm();
+  // Um original com a asa desta pista é outro carro: já sugere o nome, se nenhum foi digitado.
+  const input = $("vehicle-name");
+  if (state.vehicle.original && [state.suggestedVehicle, ""].includes(input.value.trim())) {
+    input.value = state.suggestedVehicle = `${state.vehicle.name} — ${state.track.name}`;
+  }
   optimizeLine("asa ideal no carro", "asa e linha anteriores");
 });
 
@@ -1345,6 +1373,73 @@ $("delete-trajectory").addEventListener("click", async () => {
     await loadTrajectories();
     await recompute();
     setStatus(`traçado "${selected.name}" excluído`);
+  } catch (err) {
+    setStatus(err.message, true);
+  }
+});
+
+$("save-vehicle").addEventListener("click", async () => {
+  if (!state.vehicle) return;
+  const name = $("vehicle-name").value.trim();
+  const existing = state.vehicles.find((vehicle) => vehicle.name === name);
+  if (!name || (existing && existing.original)) {
+    setStatus(name ? `"${name}" é um veículo original e não muda: digite outro nome` : "digite um nome para salvar o veículo", true);
+    $("vehicle-name").focus();
+    return;
+  }
+  if (existing && !confirm(`Já existe um veículo "${name}". Substituir?`)) return;
+  const { cl_a: base_cl_a, cd_a: base_cd_a } = state.wingBase;
+  const payload = { ...state.vehicle, name, base_cl_a, base_cd_a };
+  try {
+    const saved = existing
+      ? await postJSON(`/api/vehicles/${existing.id}`, payload, "PUT")
+      : await postJSON("/api/vehicles", payload);
+    state.vehicles = await api("/api/vehicles");
+    fillVehicleOptions();
+    pickVehicle(saved);
+    render();
+    setStatus(`veículo "${name}" salvo`);
+  } catch (err) {
+    setStatus(err.message, true);
+  }
+});
+
+$("rename-vehicle").addEventListener("click", async () => {
+  const selected = state.vehicles.find((vehicle) => vehicle.id === state.vehicle.id);
+  const name = $("vehicle-name").value.trim();
+  if (!name || name === selected.name) {
+    setStatus("digite o novo nome no campo e clique em Renomear", true);
+    $("vehicle-name").focus();
+    return;
+  }
+  if (state.vehicles.some((vehicle) => vehicle.name === name)) {
+    setStatus(`já existe um veículo "${name}"`, true);
+    return;
+  }
+  try {
+    // Só o nome muda: vão os parâmetros salvos, e os que estão em edição continuam na tela.
+    await postJSON(`/api/vehicles/${selected.id}`, { ...selected, name }, "PUT");
+    state.vehicles = await api("/api/vehicles");
+    fillVehicleOptions();
+    $("vehicle-select").value = String(selected.id);
+    state.vehicle.name = name;
+    render();
+    setStatus(`veículo "${selected.name}" renomeado para "${name}"`);
+  } catch (err) {
+    setStatus(err.message, true);
+  }
+});
+
+$("delete-vehicle").addEventListener("click", async () => {
+  const { id, name } = state.vehicles.find((vehicle) => vehicle.id === state.vehicle.id);
+  if (!confirm(`Excluir o veículo "${name}"? Não dá para desfazer.`)) return;
+  try {
+    await api(`/api/vehicles/${id}`, { method: "DELETE" });
+    state.vehicles = await api("/api/vehicles");
+    fillVehicleOptions();
+    pickVehicle(firstVehicle());
+    await recompute();
+    setStatus(`veículo "${name}" excluído`);
   } catch (err) {
     setStatus(err.message, true);
   }

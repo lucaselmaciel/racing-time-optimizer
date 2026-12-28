@@ -41,6 +41,9 @@ class Vehicle(Base):
     a_brake_cap: Mapped[float | None] = mapped_column(Float, default=None)
     width: Mapped[float] = mapped_column(Float, default=DEFAULT_WIDTH)
     kerb_use: Mapped[float] = mapped_column(Float, default=0.0)
+    # A asa que o carro tinha antes de receber a ideal de uma pista. Nulas: a dele mesmo.
+    base_cl_a: Mapped[float | None] = mapped_column(Float, default=None)
+    base_cd_a: Mapped[float | None] = mapped_column(Float, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

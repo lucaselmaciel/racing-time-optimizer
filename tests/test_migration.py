@@ -166,7 +166,7 @@ def test_upgrade_keeps_what_the_user_saved(upgraded):
     assert after["tracks"][1] == before["tracks"][0]
     assert after["trajectories"][1] == before["trajectories"][0]
     # O carro da pessoa ganha as colunas novas com o valor que não muda o comportamento.
-    defaults = dict(cl_a=0.0, a_brake_cap=None, width=DEFAULT_WIDTH, kerb_use=0.0)
+    defaults = dict(cl_a=0.0, a_brake_cap=None, width=DEFAULT_WIDTH, kerb_use=0.0, base_cl_a=None, base_cd_a=None)
     assert after["vehicles"][1] == {**before["vehicles"][0], **defaults}
 
 
@@ -201,3 +201,7 @@ def test_api_works_on_the_database(client):
     ))
     assert saved.status_code == 201
     assert client.delete(f"/api/trajectories/{saved.json()['id']}").status_code == 204
+    car = {**vehicles.json()[0], "name": "outro carro", "base_cl_a": 1.5, "base_cd_a": 0.8}
+    created = client.post("/api/vehicles", json=car)
+    assert created.status_code == 201 and (created.json()["base_cl_a"], created.json()["base_cd_a"]) == (1.5, 0.8)
+    assert client.delete(f"/api/vehicles/{created.json()['id']}").status_code == 204
