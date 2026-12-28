@@ -1,5 +1,7 @@
 # Racing Line Optimizer
 
+[![Testes](https://github.com/lucaselmaciel/racing-time-optimizer/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lucaselmaciel/racing-time-optimizer/actions/workflows/tests.yml)
+
 Aplicação web para cálculo interativo de traçado (racing line) e tempo de volta em circuitos.
 Contexto completo do domínio em [.claude/CONTEXT.md](.claude/CONTEXT.md).
 
@@ -53,8 +55,16 @@ Configuração via `.env` (copie de `.env.example`):
 
 ```powershell
 .\.venv\Scripts\python -m pytest
-node --test "tests/ui/*.test.js"   # movimento e modelos do carro; precisa do Node, sem instalar pacotes
+.\.venv\Scripts\python -m pytest --postgres   # inclui os de banco; precisa do Postgres no ar
+node --test "tests/ui/*.test.js"              # movimento e modelos do carro; precisa do Node 21+, sem instalar pacotes
 ```
+
+Ou `make test`, `make test-db` e `make test-ui`. Os testes de banco criam bancos próprios no servidor e os apagam no fim,
+sem mexer nos seus dados. Eles atualizam um banco antigo até a versão atual: ao criar uma coluna em `app/models.py`,
+acrescente o `ALTER TABLE` em `migrate()`, no `app/seed.py`, ou eles falham.
+
+O GitHub roda tudo isso a cada PR e a cada merge na `main`, no Python 3.12 e no 3.14
+([.github/workflows/tests.yml](.github/workflows/tests.yml)).
 
 ## Validação com telemetria
 
