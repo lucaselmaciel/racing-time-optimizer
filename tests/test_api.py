@@ -9,7 +9,7 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import models, schemas, services
+from app import models, schemas, services, track_data
 from app.db import Base, get_db
 from app.main import app
 from app.track_data import OFFICIAL_SECTORS
@@ -141,6 +141,23 @@ def test_laps_use_the_air_of_the_track(client, session_factory):
     # Mesma pista no alto: menos arrasto, então a velocidade máxima sobe.
     assert max(laps[2]["v"]) > max(laps[3]["v"]) + 0.5
     assert max(best[2]["v"]) > max(best[3]["v"]) + 0.5
+
+
+def test_browser_checks_for_new_ui_files():
+    page = TestClient(app)
+    for path in ("/", "/app.js"):
+        first = page.get(path)
+        assert (first.status_code, first.headers["cache-control"]) == (200, "no-cache")
+        again = page.get(path, headers={"If-None-Match": first.headers["etag"]})
+        assert (again.status_code, again.headers["cache-control"]) == (304, "no-cache")
+
+
+def test_track_detail_brings_the_real_pole_when_downloaded(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(track_data, "POLE_LAPS_DIR", tmp_path)
+    assert client.get("/api/tracks/1").json()["pole_lap"] is None
+    lap = dict(season=2025, lap_time=40.0, length=2300.0, **{key: [0.0, 1.0] for key in ("x", "y", "s", "v", "station", "time")})
+    (tmp_path / "norisring.json").write_text(json.dumps(lap), encoding="utf-8")
+    assert client.get("/api/tracks/1").json()["pole_lap"] == lap
 
 
 def test_every_track_has_an_altitude():

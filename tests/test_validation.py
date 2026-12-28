@@ -14,6 +14,7 @@ from app.track_data import OFFICIAL_SECTORS
 from validation.alignment import real_speed_on_track, slowest_points
 from validation.calibrate import START, cornering_grip, fit_cornering_grip, fit_straight_line
 from validation.comparison import MAX_BEYOND_EDGE, longitudinal_samples, sector_times
+from validation.poles import CAR, SAMPLES, pole_trace
 from validation.sectors import clock_lag, official_starts
 
 
@@ -204,3 +205,22 @@ def test_official_sectors_fit_the_tracks():
         # A linha de chegada fica perto do início do mapa.
         assert min(sectors["starts"][0], lengths[name] - sectors["starts"][0]) < 0.06 * lengths[name], name
         assert len(sectors["pole"]) == 3 and 55.0 < sum(sectors["pole"]) < 110.0, name
+
+
+def test_pole_trace_keeps_the_real_pace(suzuka, simulated):
+    line, result = simulated
+    on_track = real_speed_on_track(suzuka, fake_pole_lap(line, result))
+    trace = pole_trace(suzuka, on_track, result.lap_time)
+    assert {len(trace[key]) for key in ("x", "y", "s", "v", "station", "time")} == {SAMPLES}
+    assert trace["station"][0] == trace["time"][0] == 0.0
+    assert np.all(np.diff(trace["time"]) > 0.0) and trace["time"][-1] < result.lap_time
+    # O tempo em cada ponto da pista é o da volta de origem.
+    expected = np.interp(trace["station"], line.station, result.time)
+    assert np.abs(trace["time"] - expected).max() < 0.12
+    # A linha é aproximada, mas fica dentro da pista e perto da original.
+    center_x, center_y = suzuka.position_at(trace["station"])
+    right, left = suzuka.widths_at(trace["station"])
+    away = np.hypot(trace["x"] - center_x, trace["y"] - center_y)
+    assert np.all(away <= np.maximum(right, left) - 0.5 * CAR.width + CAR.kerb_use + 0.1)
+    true_x, true_y = np.interp(trace["station"], line.station, line.x), np.interp(trace["station"], line.station, line.y)
+    assert np.median(np.hypot(trace["x"] - true_x, trace["y"] - true_y)) < 1.0

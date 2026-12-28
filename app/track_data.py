@@ -4,6 +4,7 @@ from pathlib import Path
 
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 OFFICIAL_SECTORS_FILE = _DATA_DIR / "official_sectors.json"
+POLE_LAPS_DIR = _DATA_DIR / "telemetry" / "poles"
 
 
 def _load(path: Path) -> dict:
@@ -23,3 +24,9 @@ _ALTITUDES: dict[str, float] = _load(_DATA_DIR / "track_altitudes.json")
 def track_altitude(name: str) -> float:
     """Altitude da pista (m); nível do mar quando não é conhecida."""
     return _ALTITUDES.get(name, 0.0)
+
+
+def pole_lap(name: str) -> dict | None:
+    """Volta real da pole, se foi baixada nesta máquina com `python -m validation.poles`."""
+    file = POLE_LAPS_DIR / f"{name.lower().replace(' ', '_')}.json"
+    return _load(file) if file.exists() else None

@@ -17,10 +17,10 @@ class DriveView {
   constructor(canvas, onFrame) {
     this.renderer = new Renderer(canvas);
     this.onFrame = onFrame;
-    this.driver = { lap: null, motion: null, line: null, smooth: null };
-    this.ghost = { lap: null, motion: null, line: null, smooth: null };
+    this.driver = { car: null, lap: null, motion: null, line: null, smooth: null };
+    this.ghost = { car: null, lap: null, motion: null, line: null, smooth: null };
+    this.models = new Map();
     this.track = null;
-    this.car = null;
     this.camera = "chase";
     this.clock = 0;
     this.together = 0; // ponto da pista em que os dois carros passam juntos (m)
@@ -44,7 +44,7 @@ class DriveView {
     this.ground = this.renderer.mesh(ground);
     this.objects = this.renderer.mesh(objects);
     this.setLap(null);
-    this.setReference(null);
+    this.setReference(null, null);
     this.clock = 0;
     this.meetAt(0);
     this.settle();
@@ -59,8 +59,9 @@ class DriveView {
     this.meetAt(this.together);
   }
 
-  // A volta do carro fantasma; null para tirá-lo da pista.
-  setReference(lap) {
+  // A volta do carro fantasma e o veículo dele; null para tirá-lo da pista.
+  setReference(lap, vehicle) {
+    if (lap) this.ghost.car = this.carFor(vehicle);
     if (lap === this.ghost.lap) return;
     this.load(this.ghost, lap, { half: 0.1, colorAt: () => GHOST_COLOR, dashed: true });
     this.ghost.smooth = null;
@@ -77,26 +78,30 @@ class DriveView {
     else runner.line = this.renderer.mesh(line);
   }
 
-  setVehicle(vehicle) {
-    this.width = vehicle.width;
+  setVehicle(vehicle) { this.driver.car = this.carFor(vehicle); }
+
+  // O carro desenhado para o veículo. Os modelos já montados ficam guardados: o fantasma pode
+  // ser outro carro, e trocar de veículo é comum.
+  carFor(vehicle) {
     const shape = carShapeFor(vehicle);
-    if (shape === this.shape) return;
-    this.shape = shape;
-    if (this.car) {
-      for (const mesh of new Set([this.car.body, this.car.brakes, ...this.car.wheels.map((w) => w.mesh)])) this.renderer.release(mesh);
-    }
-    const model = shape.build();
+    if (!this.models.has(shape)) this.models.set(shape, this.uploadModel(shape.build()));
+    const model = this.models.get(shape);
+    // O desenho ganha a largura do veículo: é ela que o cálculo mantém dentro da pista.
+    return { ...model, stretch: (vehicle.width || model.width) / model.width };
+  }
+
+  uploadModel(model) {
     const uploaded = new Map();
     const upload = (builder) => {
       if (!uploaded.has(builder)) uploaded.set(builder, this.renderer.mesh(builder));
       return uploaded.get(builder);
     };
-    this.car = {
+    const axles = model.wheels.map((wheel) => wheel.x);
+    return {
       ...model, body: upload(model.body), brakes: upload(model.brakes),
       wheels: model.wheels.map((wheel) => ({ ...wheel, mesh: upload(wheel.mesh) })),
+      wheelbase: Math.max(...axles) - Math.min(...axles),
     };
-    this.wheelbase = Math.max(...model.wheels.map((w) => w.x)) - Math.min(...model.wheels.map((w) => w.x));
-    this.requestFrame();
   }
 
   toggle() { this.playing = !this.playing; this.requestFrame(); }
@@ -149,14 +154,14 @@ class DriveView {
   }
 
   render(dt) {
-    if (!this.driver.motion || !this.car) { this.onFrame(null, null); return; }
+    if (!this.driver.motion || !this.driver.car) { this.onFrame(null, null); return; }
     const { renderer } = this;
     const driver = this.placeCar(this.driver, this.clock, dt);
     const ghost = this.ghost.motion ? this.placeCar(this.ghost, this.clock + this.ghostOffset, dt) : null;
 
     const followed = this.camera === "ghost" ? ghost : driver;
     const onboard = this.camera === "onboard";
-    const camera = onboard ? this.onboardCamera(driver.chassis) : this.chaseCamera(followed);
+    const camera = onboard ? this.onboardCamera(driver) : this.chaseCamera(followed);
     renderer.begin(camera, ((onboard ? 54 : 46) + (14 * followed.pose.v) / 90) * (Math.PI / 180));
     renderer.draw(this.ground, IDENTITY, { layer: "ground" });
     if (ghost) renderer.draw(this.ghost.line, IDENTITY, { layer: "ground", opacity: 0.75 });
@@ -187,7 +192,7 @@ class DriveView {
 
   // As peças do carro no instante `clock` da volta dele, com o corpo balançando nas curvas.
   placeCar(runner, clock, dt) {
-    const { car } = this;
+    const { car } = runner;
     const pose = poseAt(runner.motion, clock);
     // Câmera e carroceria reagem com atraso, como molas.
     if (!runner.smooth) runner.smooth = { heading: pose.heading, along: pose.along, lateral: pose.lateral };
@@ -200,11 +205,10 @@ class DriveView {
 
     const roll = car.lean ? -Math.atan(smooth.lateral / GRAVITY) : (car.roll * smooth.lateral) / GRAVITY;
     const pitch = (-car.pitch * smooth.along) / GRAVITY;
-    // O desenho ganha a largura do veículo: é ela que o cálculo mantém dentro da pista.
-    const heading = multiply(rotation("z", pose.heading), widen((this.width || car.width) / car.width));
+    const heading = multiply(rotation("z", pose.heading), widen(car.stretch));
     const place = multiply(translation(pose.x, pose.y, 0), heading);
     const chassis = multiply(place, multiply(rotation("x", roll), rotation("y", pitch)));
-    const steer = Math.atan(this.wheelbase * pose.kappa) * (car.lean ? 0.6 : 1.5);
+    const steer = Math.atan(car.wheelbase * pose.kappa) * (car.lean ? 0.6 : 1.5);
 
     const braking = pose.along < -2.5;
     const parts = [
@@ -216,7 +220,7 @@ class DriveView {
       const spin = rotation("y", (pose.station / wheel.radius) % (2 * Math.PI));
       parts.push({ mesh: wheel.mesh, model: multiply(car.lean ? chassis : place, multiply(hub, spin)), tint: NO_TINT });
     }
-    return { pose, chassis, heading: smooth.heading, parts };
+    return { car, pose, chassis, heading: smooth.heading, parts };
   }
 
   drawShadow(placed, opacity) {
@@ -227,18 +231,18 @@ class DriveView {
     }
   }
 
-  chaseCamera({ pose, heading }) {
-    const { back, up } = this.car.chase;
+  chaseCamera({ car, pose, heading }) {
+    const { back, up } = car.chase;
     const c = Math.cos(heading), s = Math.sin(heading);
     return cameraBasis([pose.x - back * c, pose.y - back * s, up], [pose.x + 5 * c, pose.y + 5 * s, 0.35 * up], UP);
   }
 
-  onboardCamera(chassis) {
-    const { eye, drop } = this.car.onboard;
+  onboardCamera({ car, chassis }) {
+    const { eye, drop } = car.onboard;
     const at = ([x, y, z]) => [0, 1, 2].map((i) => chassis[i] * x + chassis[4 + i] * y + chassis[8 + i] * z + chassis[12 + i]);
     const bodyUp = [chassis[8], chassis[9], chassis[10]];
     // Na moto o piloto mantém a cabeça mais reta que o corpo: a câmera inclina só a metade.
-    const up = this.car.lean ? unit3(bodyUp).map((c, i) => c + UP[i]) : bodyUp;
+    const up = car.lean ? unit3(bodyUp).map((c, i) => c + UP[i]) : bodyUp;
     return cameraBasis(at(eye), at([eye[0] + 1, eye[1], eye[2] - drop]), up);
   }
 }
