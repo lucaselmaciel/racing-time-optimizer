@@ -207,6 +207,8 @@ def migrate() -> None:
         conn.execute(text(
             "ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS kerb_use DOUBLE PRECISION NOT NULL DEFAULT 0"
         ))
+        for column in ("base_cl_a", "base_cd_a"):
+            conn.execute(text(f"ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS {column} DOUBLE PRECISION"))
 
 
 def seed() -> None:

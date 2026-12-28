@@ -81,6 +81,12 @@ class VehicleIn(BaseModel):
     model_config = {"allow_inf_nan": False}
 
 
+class SavedVehicleIn(VehicleIn):
+    # De onde a asa ideal é contada: sem isso, ela mudaria cada vez que o carro fosse salvo com ela.
+    base_cl_a: float | None = Field(default=None, description="Cl·A antes da asa ideal; nulo: o do próprio veículo")
+    base_cd_a: float | None = Field(default=None, ge=0, description="Cd·A antes da asa ideal; nulo: o do próprio veículo")
+
+
 class VehicleOut(BaseModel):
     # Sem os limites de VehicleIn: um veículo antigo fora deles ainda precisa ser listado.
     id: int
@@ -97,6 +103,9 @@ class VehicleOut(BaseModel):
     a_brake_cap: float | None
     width: float
     kerb_use: float
+    base_cl_a: float | None
+    base_cd_a: float | None
+    original: bool = Field(default=False, description="veio com o projeto: não pode ser alterado nem excluído")
 
     model_config = {"from_attributes": True}
 

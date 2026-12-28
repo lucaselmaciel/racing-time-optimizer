@@ -250,6 +250,38 @@ def test_duplicate_vehicle_name_is_a_conflict(client):
     assert [v["name"] for v in client.get("/api/vehicles").json()] == ["GT", "Kart"]
 
 
+def test_saved_vehicle_keeps_the_wing_it_came_from(client):
+    saved = client.post("/api/vehicles", json={**VEHICLE, "name": "GT — Monza", "base_cl_a": 1.3, "base_cd_a": 1.1}).json()
+    assert (saved["cl_a"], saved["cd_a"], saved["base_cl_a"], saved["base_cd_a"]) == (1.2, 1.0, 1.3, 1.1)
+    assert saved["original"] is False
+    # Quem calcula não precisa saber disso: os campos a mais são ignorados.
+    lap = lambda vehicle: client.post("/api/laptime", json={**lap_payload(), "vehicle": vehicle}).json()["lap_time"]
+    assert lap(saved) == lap(VEHICLE)
+    plain = client.put(f"/api/vehicles/{saved['id']}", json=VEHICLE).json()
+    assert (plain["id"], plain["name"], plain["base_cl_a"], plain["base_cd_a"]) == (saved["id"], "GT", None, None)
+
+
+def test_deleting_removes_only_that_vehicle(client):
+    first, second = (client.post("/api/vehicles", json={**VEHICLE, "name": name}).json() for name in "ab")
+    assert client.delete(f"/api/vehicles/{first['id']}").status_code == 204
+    assert client.get("/api/vehicles").json() == [second]
+    assert client.delete(f"/api/vehicles/{first['id']}").status_code == 404
+
+
+def test_original_vehicles_cannot_be_changed(client, session_factory):
+    with session_factory() as db:
+        db.add(models.Vehicle(**VEHICLES[1]))
+        db.commit()
+    original = client.get("/api/vehicles").json()[0]
+    assert original["original"] is True
+    path = f"/api/vehicles/{original['id']}"
+    for refused in (client.put(path, json={**original, "mass": 900.0}), client.put(path, json=VEHICLE), client.delete(path)):
+        assert refused.status_code == 403 and "outro nome" in refused.json()["detail"]
+    assert client.get(path).json() == original
+    copy = client.post("/api/vehicles", json={**original, "name": "meu F1"})
+    assert copy.status_code == 201 and copy.json()["original"] is False
+
+
 def test_lists_old_vehicle_outside_the_limits(client, session_factory):
     with session_factory() as db:
         db.add(models.Vehicle(**{**VEHICLE, "v_max": 0.0}))
