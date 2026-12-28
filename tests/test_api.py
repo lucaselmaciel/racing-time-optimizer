@@ -11,6 +11,7 @@ from sqlalchemy.pool import StaticPool
 from app import models, schemas, services
 from app.db import Base, get_db
 from app.main import app
+from app.sectors import OFFICIAL_SECTORS
 from app.seed import VEHICLES
 from engine import load_track_csv
 from engine.vehicle import DEFAULT_WIDTH
@@ -106,6 +107,20 @@ def test_track_detail_brings_three_sectors(client):
     track = client.get("/api/tracks/1").json()
     first, second, third = track["sector_starts"]
     assert first == 0.0 < second < third < track["length"]
+    assert track["official_sectors"] is None
+
+
+def test_track_detail_brings_the_official_sectors(client, session_factory):
+    with session_factory() as db:
+        points = db.get(models.Track, 1).points
+        db.add(models.Track(id=2, name="Spa", points=points))
+        db.commit()
+    services.invalidate_track(2)
+    track = client.get("/api/tracks/2").json()
+    services.invalidate_track(2)
+    official = OFFICIAL_SECTORS["Spa"]
+    assert track["sector_starts"] == official["starts"]
+    assert track["official_sectors"] == dict(season=official["season"], pole=official["pole"])
 
 
 def test_track_detail_brings_the_kerbs(client):

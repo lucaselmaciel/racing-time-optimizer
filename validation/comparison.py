@@ -6,6 +6,7 @@ from functools import lru_cache
 
 import numpy as np
 
+from app.sectors import OFFICIAL_SECTORS
 from engine import Track, Vehicle, build_track, car_bounds, load_track_csv, optimize_lap_time, raceline_from_alphas, solve
 from engine.vehicle import G
 from validation.alignment import RealSpeed, real_speed_on_track, slowest_points, smooth
@@ -41,6 +42,13 @@ class ModelLap:
     lap_time: float
     speed: np.ndarray  # nas mesmas posições da volta real
     corner_speed: np.ndarray
+    sectors: np.ndarray  # tempo em cada setor oficial
+
+
+def sector_times(station: np.ndarray, time: np.ndarray, lap_time: float, length: float, starts: np.ndarray) -> np.ndarray:
+    """Tempo da volta em cada setor; um deles pode passar pelo início do mapa."""
+    at = np.interp(starts, np.append(station, length), np.append(time, lap_time))
+    return np.diff(at, append=at[0]) % lap_time
 
 
 @lru_cache(maxsize=None)
@@ -62,7 +70,9 @@ def model_lap(name: str, vehicle: Vehicle) -> ModelLap:
     # O ápice do modelo pode ficar alguns metros antes ou depois: vale o mínimo em ±60 m.
     around = np.arange(-12, 13)
     corner_speed = np.array([np.take(speed, i + around, mode="wrap").min() for i in real.corners])
-    return ModelLap(result.lap_time, speed, corner_speed)
+    starts = np.array(OFFICIAL_SECTORS[real.title]["starts"])
+    sectors = sector_times(line.station, result.time, result.lap_time, real.track.length, starts)
+    return ModelLap(result.lap_time, speed, corner_speed, sectors)
 
 
 def all_real_laps(pool) -> list[RealLap]:

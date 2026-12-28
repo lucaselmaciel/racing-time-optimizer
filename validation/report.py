@@ -47,6 +47,19 @@ def _limits_table(used: list[RealLap]) -> str:
     )
 
 
+def _sector_table(used: list[RealLap], calibrated: dict[str, ModelLap]) -> str:
+    errors = np.array([calibrated[real.name].sectors / real.lap.sectors - 1.0 for real in used])
+    rows = [
+        [real.title, *(cell for time, error in zip(real.lap.sectors, row) for cell in (number(time, 2), percent(error)))]
+        for real, row in zip(used, errors)
+    ]
+    mean = [cell for column in np.abs(errors).mean(axis=0) for cell in ("", number(100 * column) + "%")]
+    return table(
+        ["Pista", *(title for k in (1, 2, 3) for title in (f"Setor {k} da pole (s)", "F1 2025"))],
+        [*rows, ["**Erro médio, sem sinal**", *mean]],
+    )
+
+
 def build_report(laps: list[RealLap], generic: dict[str, ModelLap], calibrated: dict[str, ModelLap]) -> str:
     used = [real for real in laps if real.usable]
     errors = np.array([
@@ -108,6 +121,13 @@ Volta da pole de {SEASON} contra dois veículos do projeto, cada um no traçado 
 ## Tempo de volta
 
 {lap_times}
+
+## Tempo por setor
+
+{_sector_table(used, calibrated)}
+
+Setores oficiais da F1. A posição das divisas vem da telemetria (`python -m validation.sectors`) e tem erro de uns 10 m,
+o que desloca cerca de 0,15 s de um setor para o vizinho.
 
 ## Velocidade nas curvas
 

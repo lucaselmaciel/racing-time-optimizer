@@ -282,26 +282,30 @@ function drawTrack() {
     drawDot(ctx, ...toScreen(state.lap.x[i], state.lap.y[i]), "#ffffff");
   }
 
-  // Começo de cada setor; o primeiro é a linha de largada.
+  // Início do mapa, onde a volta começa, e o começo de cada setor.
   ctx.strokeStyle = COLOR_MUTED;
   ctx.fillStyle = COLOR_TEXT;
   ctx.lineWidth = 2;
   ctx.font = "600 11px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  // `beyond` em pixels: o traço passa da borda, para aparecer também com a pista inteira na tela.
+  const across = (i, offset, beyond) => {
+    const [x, y] = toScreen(t.x[i] + offset * t.normal_x[i], t.y[i] + offset * t.normal_y[i]);
+    return [x + beyond * t.normal_x[i], y - beyond * t.normal_y[i]];
+  };
+  const strokeAcross = (i, beyond) => {
+    ctx.beginPath();
+    ctx.moveTo(...across(i, -t.w_left[i], -beyond));
+    ctx.lineTo(...across(i, t.w_right[i], beyond));
+    ctx.stroke();
+  };
+  strokeAcross(0, 0);
   t.sector_starts.forEach((start, sector) => {
     const i = trackIndexAtS(start);
-    // `beyond` em pixels: o traço passa da borda, para aparecer também com a pista inteira na tela.
-    const across = (offset, beyond) => {
-      const [x, y] = toScreen(t.x[i] + offset * t.normal_x[i], t.y[i] + offset * t.normal_y[i]);
-      return [x + beyond * t.normal_x[i], y - beyond * t.normal_y[i]];
-    };
-    ctx.beginPath();
-    ctx.moveTo(...across(-t.w_left[i], -6));
-    ctx.lineTo(...across(t.w_right[i], 6));
-    ctx.stroke();
+    strokeAcross(i, 6);
     // O rótulo fica à direita, a não ser que ali passe outro trecho da pista.
-    const label = (side) => across(side > 0 ? t.w_right[i] : -t.w_left[i], 17 * side);
+    const label = (side) => across(i, side > 0 ? t.w_right[i] : -t.w_left[i], 17 * side);
     const room = (side) => {
       const [x, y] = toWorld(...label(side));
       return nearestOnTrack(x, y).dist / Math.hypot(x - t.x[i], y - t.y[i]);
@@ -341,7 +345,7 @@ function drawChartFrame(ctx, w, h, { min, max, step, format }) {
   }
   // Divisas dos setores, na continuação das que estão na faixa acima do gráfico.
   ctx.strokeStyle = COLOR_BASELINE;
-  for (const start of state.track.sector_starts.slice(1)) {
+  for (const start of state.track.sector_starts.filter((start) => start > 0)) {
     ctx.beginPath();
     ctx.moveTo(X(start), 0);
     ctx.lineTo(X(start), h - bottom);
@@ -454,24 +458,37 @@ function drawDeltaChart() {
   }
 }
 
+// Onde cada setor aparece no eixo do gráfico. Quando o setor 1 começa no fim da volta, só a
+// parte dele que vem depois do início do mapa entra na faixa.
+function sectorSpans({ sector_starts: [first, second, third], length }) {
+  const wraps = first > second;
+  return [[wraps ? 0 : first, second], [second, third], [third, wraps ? first : length]];
+}
+
 // Faixa acima do gráfico: tempo de cada setor e a diferença para a referência.
 function showSectors() {
   const { track, lap, comparison: cmp } = state;
   $("sectors").hidden = !track;
   if (!track) return;
-  const ends = [...track.sector_starts.slice(1), track.length];
-  const lengths = ends.map((end, i) => end - track.sector_starts[i]);
+  const spans = sectorSpans(track), official = track.official_sectors;
+  const widths = [spans[0][0], ...spans.map(([start, end]) => end - start), track.length - spans[2][1]];
   $("sectors").style.margin = `0 ${CHART_PAD.right}px 0 ${CHART_PAD.left}px`;
-  $("sectors").style.gridTemplateColumns = lengths.map((length) => `minmax(0, ${length}fr)`).join(" ");
+  $("sectors").style.gridTemplateColumns = widths.map((width) => `minmax(0, ${width}fr)`).join(" ");
+  $("sectors").title = (official
+    ? `Setores oficiais da F1, com o tempo da pole de ${official.season}. A posição das divisas tem erro de uns 10 m.`
+    : "Os setores dividem a pista em três partes parecidas, sem cortar curvas. Não são os oficiais."
+  ) + " Clique para levar o carro até o começo do setor.";
   const closed = lap && closeLap(lap, track.length);
-  const times = closed && sectorSplits(closed.station, closed.time, ends);
-  const deltas = cmp && sectorSplits(cmp.station, cmp.delta, ends);
+  const times = closed && sectorSplits(closed.station, closed.time, track.sector_starts);
+  const deltas = cmp && sectorSplits(cmp.station, cmp.delta, track.sector_starts);
   sectorButtons.forEach((button, i) => {
-    const [, time, delta] = button.children;
+    const [, time, delta, pole] = button.children;
     button.disabled = !lap || !driveView;
     time.textContent = times ? formatSectorTime(times[i]) : "—";
     delta.hidden = !deltas;
     if (deltas) showDelta(delta, deltas[i]);
+    pole.hidden = !official;
+    if (official) pole.textContent = `pole ${official.season}: ${formatSectorTime(official.pole[i])}`;
   });
 }
 
@@ -933,7 +950,7 @@ for (const canvas of [speedCanvas, deltaCanvas]) {
 }
 
 sectorButtons.forEach((button, i) => {
-  button.addEventListener("click", () => driveView.seek(state.track.sector_starts[i]));
+  button.addEventListener("click", () => driveView.seek(sectorSpans(state.track)[i][0]));
 });
 
 // ---------- Eventos: visão do carro ----------

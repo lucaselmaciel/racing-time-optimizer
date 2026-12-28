@@ -24,6 +24,26 @@ Volta da pole de 2025 contra dois veículos do projeto, cada um no traçado otim
 | **Média** |  |  | +5,7% |  | −0,0% |
 | **Erro médio, sem sinal** |  |  | 5,7% |  | 1,9% |
 
+## Tempo por setor
+
+| Pista | Setor 1 da pole (s) | F1 2025 | Setor 2 da pole (s) | F1 2025 | Setor 3 da pole (s) | F1 2025 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Austin | 24,91 | −1,7% | 37,41 | −1,3% | 30,19 | −0,4% |
+| Budapest | 27,54 | +1,8% | 26,45 | +1,9% | 21,38 | +0,6% |
+| Mexico City | 26,92 | +3,0% | 29,11 | −6,7% | 19,56 | −2,7% |
+| Montreal | 19,78 | +0,4% | 22,28 | +5,3% | 28,84 | +2,3% |
+| Monza | 26,26 | +2,3% | 26,48 | +2,7% | 26,05 | −0,5% |
+| Sakhir | 28,78 | −1,9% | 38,57 | −3,1% | 22,48 | −2,5% |
+| Sao Paulo | 18,04 | −0,7% | 35,53 | −3,4% | 15,94 | −0,9% |
+| Silverstone | 27,49 | +0,2% | 33,97 | −0,7% | 23,43 | −3,6% |
+| Spa | 30,00 | +1,3% | 42,58 | +2,6% | 27,98 | −1,5% |
+| Spielberg | 16,29 | +4,2% | 28,44 | +3,2% | 19,25 | +3,6% |
+| Suzuka | 30,39 | +0,3% | 39,35 | −0,6% | 17,24 | −4,4% |
+| **Erro médio, sem sinal** |  | 1,6% |  | 2,9% |  | 2,1% |
+
+Setores oficiais da F1. A posição das divisas vem da telemetria (`python -m validation.sectors`) e tem erro de uns 10 m,
+o que desloca cerca de 0,15 s de um setor para o vizinho.
+
 ## Velocidade nas curvas
 
 | Curvas | Quantidade | Alto grip | F1 2025 | Grip real estimado | Grip da F1 2025 |

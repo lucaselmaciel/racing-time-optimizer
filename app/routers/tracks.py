@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas, services
 from app.db import get_db
+from app.sectors import OFFICIAL_SECTORS
 
 router = APIRouter(prefix="/api/tracks", tags=["tracks"])
 
@@ -23,6 +24,7 @@ def get_track(track_id: int, db: Session = Depends(get_db)):
     if row is None:
         raise HTTPException(404, "pista não encontrada")
     t = services.get_engine_track(row)
+    official = OFFICIAL_SECTORS.get(row.name)
     return schemas.TrackDetail(
         id=row.id,
         name=row.name,
@@ -36,5 +38,6 @@ def get_track(track_id: int, db: Session = Depends(get_db)):
         normal_y=t.normal_y.tolist(),
         kerb_right=t.kerb_right.tolist(),
         kerb_left=t.kerb_left.tolist(),
-        sector_starts=t.sector_starts.tolist(),
+        sector_starts=official["starts"] if official else t.sector_starts.tolist(),
+        official_sectors=official,
     )
