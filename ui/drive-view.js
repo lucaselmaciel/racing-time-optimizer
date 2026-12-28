@@ -112,6 +112,11 @@ class DriveView {
     this.requestFrame();
   }
 
+  setCamera(name) {
+    if (name in CAMERAS && (name !== "ghost" || this.ghost.motion)) this.camera = name;
+    this.requestFrame();
+  }
+
   // Leva os carros, juntos, até um ponto da pista, medido na linha central.
   seek(station) {
     if (!this.driver.motion) return;
