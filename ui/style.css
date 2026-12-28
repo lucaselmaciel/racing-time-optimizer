@@ -277,6 +277,8 @@ select { width: 100%; }
 .row { display: flex; gap: 6px; margin-top: 6px; }
 .row input { flex: 1; min-width: 0; }
 .row-split button { flex: 1; }
+.unsaved { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 0; font-size: 12px; color: #f0ab22; }
+.unsaved button { padding: 3px 8px; }
 
 button { cursor: pointer; }
 button:hover { border-color: var(--accent); }

@@ -48,13 +48,17 @@ const COLOR_TEXT = "#c3c2b7";
 // Campo da API → campo do formulário, quando a unidade muda.
 const FORM_PARAM = { power: "power_kw", v_max: "v_max_kmh" };
 
+// O nome de um parâmetro da API no formulário.
+function paramLabel(field) {
+  const input = document.querySelector(`[data-param="${FORM_PARAM[field] || field}"]`);
+  return input ? input.parentElement.querySelector("label").textContent : field;
+}
+
 // O detalhe de um erro 422 de validação é uma lista de {loc, type, msg, ctx}.
 function errorMessage(detail) {
   if (!Array.isArray(detail)) return detail;
   return detail.map(({ loc, type, msg, ctx }) => {
-    const field = loc[loc.length - 1];
-    const input = document.querySelector(`[data-param="${FORM_PARAM[field] || field}"]`);
-    const label = input ? input.parentElement.querySelector("label").textContent : field;
+    const label = paramLabel(loc[loc.length - 1]);
     if (type === "greater_than") return `${label}: deve ser maior que ${ctx.gt}`;
     if (type === "greater_than_equal") return `${label}: não pode ser menor que ${ctx.ge}`;
     if (type === "less_than_equal") return `${label}: não pode ser maior que ${ctx.le}`;
@@ -788,6 +792,123 @@ function onWingMove(e) {
   showWing();
 }
 
+// ---------- O que não está salvo ----------
+const PARAMS = [...Object.keys(GAIN_LABELS), "width", "kerb_use"];
+
+const savedVehicle = () => state.vehicles.find((vehicle) => vehicle.id === state.vehicle.id);
+const savedLine = () => state.trajectories.find((line) => line.id === state.trajectoryId);
+
+// Os parâmetros do painel que diferem do veículo salvo. O formulário converte unidades: uma
+// diferença na última casa não é mudança.
+function vehicleEdits() {
+  const saved = savedVehicle(), now = state.vehicle;
+  if (!saved) return {}; // acabou de ser excluído, e outro já vai entrar no lugar
+  const same = (a, b) => a === b || (a !== null && b !== null && Math.abs(a - b) <= 1e-9 * Math.abs(a));
+  return Object.fromEntries(PARAMS.filter((field) => !same(saved[field], now[field])).map((field) => [field, now[field]]));
+}
+
+function lineIsEdited() {
+  const saved = savedLine();
+  return Boolean(saved) && JSON.stringify(saved.control_points) !== JSON.stringify(state.controlPoints);
+}
+
+function showUnsaved() {
+  $("line-unsaved").hidden = !lineIsEdited();
+  const edits = state.vehicle ? Object.keys(vehicleEdits()) : [];
+  $("vehicle-unsaved").hidden = edits.length === 0;
+  // Sem a unidade: "Massa (kg)" → "massa".
+  const names = edits.map((field) => paramLabel(field).replace(/ \(.*\)$/, ""));
+  $("vehicle-unsaved").firstElementChild.textContent = `Não salvo: ${names.join(", ")}.`;
+}
+
+// ---------- Lembrar a tela ----------
+// O navegador guarda o que está na tela, para a página voltar igual. Pista e veículo vão pelo
+// nome, que é único: os ids mudam se o banco for refeito. Do veículo vão só as mudanças, para
+// uma correção no carro salvo não ficar escondida atrás de uma cópia antiga.
+const SCREEN_KEY = "racing-line-screen";
+const SCREEN_VERSION = 1; // aumente ao mudar o formato: o que está guardado é ignorado
+let screenIsReady = false; // enquanto uma pista carrega, a tela mistura duas
+let screenTimer = null;
+
+function saveScreen() {
+  if (!screenIsReady || !state.vehicle || !savedVehicle()) return;
+  const { reference } = state;
+  const screen = {
+    version: SCREEN_VERSION,
+    track: state.track.name,
+    vehicle: {
+      name: savedVehicle().name, edits: vehicleEdits(), wingBase: state.wingBase,
+      typed: $("vehicle-name").value, suggested: state.suggestedVehicle,
+    },
+    line: {
+      id: state.trajectoryId, points: savedLine() && !lineIsEdited() ? null : state.controlPoints,
+      typed: $("trajectory-name").value, suggested: state.suggestedName,
+      previousPoints: state.previousPoints, optimized: state.optimizedLine === lineKey(),
+    },
+    reference: reference && { value: reference.value, car: reference.vehicle ? reference.vehicle.name : null },
+    camera: driveView && driveView.camera,
+  };
+  try {
+    localStorage.setItem(SCREEN_KEY, JSON.stringify(screen));
+  } catch {
+    // Sem espaço ou com o armazenamento bloqueado, a página só não lembra.
+  }
+}
+
+function saveScreenSoon() {
+  clearTimeout(screenTimer);
+  screenTimer = setTimeout(saveScreen, 500);
+}
+
+function readScreen() {
+  try {
+    const screen = JSON.parse(localStorage.getItem(SCREEN_KEY));
+    return screen && screen.version === SCREEN_VERSION ? screen : null;
+  } catch {
+    return null;
+  }
+}
+
+// Um conteúdo estragado não pode impedir a página de abrir, nem agora nem na próxima vez.
+function tryToRestore(step) {
+  try {
+    step();
+  } catch {
+    localStorage.removeItem(SCREEN_KEY);
+  }
+}
+
+function restoreVehicle({ name, edits, wingBase, typed, suggested }) {
+  const saved = state.vehicles.find((vehicle) => vehicle.name === name);
+  if (!saved) return;
+  pickVehicle(saved);
+  Object.assign(state.vehicle, edits);
+  if ("cl_a" in edits || "cd_a" in edits) state.wingBase = wingBase;
+  vehicleToForm();
+  $("vehicle-name").value = typed;
+  state.suggestedVehicle = suggested;
+}
+
+// Depois de a pista carregar. Se o traçado foi excluído, fica o que a pista abriria.
+function restoreLine({ line, reference }) {
+  const saved = state.trajectories.find((trajectory) => trajectory.id === line.id);
+  if (line.id !== null && !saved) return;
+  state.trajectoryId = line.id;
+  state.controlPoints = (line.points || saved.control_points).map((point) => ({ ...point }));
+  $("trajectory-select").value = saved ? String(saved.id) : "";
+  $("trajectory-name").value = line.typed;
+  state.suggestedName = line.suggested;
+  state.previousPoints = line.previousPoints;
+  if (line.optimized) state.optimizedLine = lineKey();
+  if (reference) {
+    const car = state.vehicles.find((vehicle) => vehicle.name === reference.car);
+    selectReference(reference.car ? (car ? `car-${car.id}` : "") : reference.value);
+  }
+  fillReferenceOptions();
+}
+
+window.addEventListener("pagehide", saveScreen);
+
 // ---------- Comparação ----------
 // Calcula a volta de referência que falta. A de um traçado usa o veículo atual, e é refeita
 // quando ele muda; a de outro carro usa o melhor traçado para ele.
@@ -973,6 +1094,8 @@ function render() {
   document.querySelectorAll(".reference-name").forEach((element) => { element.textContent = referenceName(); });
   drawTrack();
   showHistory();
+  showUnsaved();
+  saveScreenSoon();
   showSectors();
   drawSpeedChart();
   drawDeltaChart();
@@ -1132,7 +1255,9 @@ function showCar(pose, ghost) {
 }
 
 // ---------- Carregamento ----------
-async function loadTrack(trackId) {
+// `restore`: põe na tela o que havia nesta pista, em vez do primeiro traçado dela.
+async function loadTrack(trackId, restore = null) {
+  screenIsReady = false;
   // A pole e um carro valem em qualquer pista; um traçado, só na dele.
   const kept = isPole() || (state.reference && state.reference.vehicle) ? state.reference.value : null;
   state.track = await api(`/api/tracks/${trackId}`);
@@ -1145,6 +1270,8 @@ async function loadTrack(trackId) {
   if (kept) selectReference(kept);
   fitView();
   await loadTrajectories();
+  if (restore) restore();
+  screenIsReady = true;
   recompute();
 }
 
@@ -1177,9 +1304,17 @@ async function init() {
     const trackSel = $("track-select");
     state.tracks.forEach((t) => trackSel.add(new Option(`${t.name} (${(t.length / 1000).toFixed(1)} km)`, String(t.id))));
     fillVehicleOptions();
+    const screen = readScreen();
     if (state.vehicles.length > 0) pickVehicle(firstVehicle());
+    if (screen && state.vehicles.length > 0) tryToRestore(() => restoreVehicle(screen.vehicle));
     if (state.tracks.length > 0) {
-      await loadTrack(state.tracks[0].id);
+      const remembered = screen && state.tracks.find((track) => track.name === screen.track);
+      const { id } = remembered || state.tracks[0];
+      trackSel.value = String(id);
+      await loadTrack(id, remembered && (() => tryToRestore(() => restoreLine(screen))));
+      // A câmera do fantasma só existe depois que ele entra na pista.
+      await computation;
+      if (screen && driveView) { driveView.setCamera(screen.camera); updateDriveControls(); }
     } else {
       setStatus("nenhuma pista no banco — rode: python -m app.seed", true);
     }
@@ -1532,6 +1667,17 @@ $("rename-trajectory").addEventListener("click", async () => {
   } catch (err) {
     setStatus(err.message, true);
   }
+});
+
+$("discard-line").addEventListener("click", () => {
+  remember("descartar mudanças", takeSnapshot());
+  state.controlPoints = savedLine().control_points.map((point) => ({ ...point }));
+  recompute();
+});
+
+$("discard-vehicle").addEventListener("click", () => {
+  pickVehicle(savedVehicle());
+  recompute();
 });
 
 $("delete-trajectory").addEventListener("click", async () => {

@@ -425,6 +425,110 @@ def test_undo_respects_what_changed_in_between(page):
     expect(undo).to_be_disabled()
 
 
+def test_reload_brings_the_screen_back(page):
+    choose(page, "#track-select", "Norisring")
+    choose(page, "#vehicle-select", "Fórmula 1 2025")
+    page.locator('[data-param="mass"]').fill("790.5")
+    optimize(page)
+    page.mouse.dblclick(*control_point(page, 5))
+    expect(page.locator("#lap-delta")).to_contain_text("vs referência")
+
+    def screen():
+        shown = shown_line(page)
+        return shown, page.evaluate("[state.track.name, state.vehicle, driveView.camera, $('vehicle-unsaved').innerText]")
+
+    # Primeiro com a linha de antes de otimizar como referência; depois com outro carro e o fantasma.
+    before = screen()
+    page.reload()
+    assert screen() == before
+    expect(page.locator("#undo")).to_be_disabled()
+    choose(page, "#reference-select", "GT (grip moderado)")
+    for _ in range(2):
+        page.locator("#drive-camera").click()
+    before = screen()
+    assert before[1][2] == "ghost" and "Massa" in before[1][3]
+    page.reload()
+    wait_for_lap(page)
+    page.wait_for_function("driveView.camera === 'ghost'")
+    assert screen() == before
+
+
+def test_never_remembers_a_track_that_is_still_loading(page):
+    held = []
+    page.route("**/api/trajectories*", held.append)
+    page.select_option("#track-select", page.locator("#track-select option", has_text="Norisring").get_attribute("value"))
+    # A pista já é a nova, e os pontos ainda são os da antiga.
+    page.wait_for_function("state.track.name === 'Norisring'")
+    page.evaluate("saveScreen()")
+    assert page.evaluate("(readScreen() || {}).track") in ("Monza", None)
+    held[0].continue_()
+    page.unroute("**/api/trajectories*")
+    page.wait_for_function("screenIsReady")
+    page.evaluate("saveScreen()")
+    assert page.evaluate("readScreen().track") == "Norisring"
+
+
+def test_opens_normally_when_what_it_remembers_is_gone(page, app_url):
+    def chosen():
+        return [page.locator(f"{selector} option:checked").text_content() for selector in ("#track-select", "#vehicle-select")]
+
+    default = chosen()
+    assert "Monza" in default[0] and default[1] in {vehicle["name"] for vehicle in seed.VEHICLES}
+    line_name = page.locator("#trajectory-name").input_value()
+    page.fill("#vehicle-name", "carro que some")
+    page.click("#save-vehicle")
+    expect(page.locator("#status")).to_contain_text("salvo")
+    page.fill("#trajectory-name", "linha que some")
+    page.click("#save-trajectory")
+    expect(page.locator("#status")).to_contain_text("salvo")
+    choose(page, "#reference-select", "carro que some")
+    page.mouse.dblclick(*control_point(page, 5))
+    expect(page.locator("#stat-points")).to_have_text("23")
+    vehicle, line = page.evaluate("[state.vehicle.id, state.trajectoryId]")
+    # Excluídos em outra aba.
+    assert page.request.delete(f"{app_url}/api/vehicles/{vehicle}").ok
+    assert page.request.delete(f"{app_url}/api/trajectories/{line}").ok
+
+    def opens_with_the_default():
+        page.reload()
+        wait_for_lap(page)
+        assert chosen() == default
+        assert page.locator("#trajectory-name").input_value() == line_name and text(page, "#stat-points") == "24"
+        assert page.locator("#reference-select").input_value() == ""
+
+    opens_with_the_default()
+    # A página grava ao sair: o que está guardado é trocado na hora em que ela abre de novo.
+    for broken in ("{", "null", '{"version": 1}', '{"version": 1, "track": "Monza", "vehicle": {}, "line": {}}', '{"version": 0}'):
+        page.evaluate("(text) => { localStorage.setItem(SCREEN_KEY, text); screenIsReady = false; clearTimeout(screenTimer); }", broken)
+        opens_with_the_default()
+
+
+def test_says_what_is_not_saved_and_discards_it(page):
+    vehicle, line = page.locator("#vehicle-unsaved"), page.locator("#line-unsaved")
+    # Todo veículo e todo traçado, recém-escolhido, está como foi salvo.
+    for name in ("Turismo (TCR)", "Kart", "Fórmula 1 2025"):
+        choose(page, "#vehicle-select", name)
+        expect(vehicle).to_be_hidden()
+    expect(line).to_be_hidden()
+    lap = text(page, "#lap-time")
+
+    page.locator('[data-param="mass"]').fill("900")
+    page.locator('[data-param="a_brake_cap"]').fill("")
+    expect(vehicle).to_contain_text("Não salvo: Massa, Teto de freada.")
+    vehicle.get_by_role("button").click()
+    expect(vehicle).to_be_hidden()
+    wait_for_lap(page)
+    assert text(page, "#lap-time") == lap
+
+    page.mouse.dblclick(*control_point(page, 5))
+    expect(line).to_be_visible()
+    line.get_by_role("button").click()
+    expect(line).to_be_hidden()
+    expect(page.locator("#stat-points")).to_have_text("24")
+    page.keyboard.press("Control+z")
+    expect(page.locator("#stat-points")).to_have_text("23")
+
+
 def test_restarts_the_lap(page):
     choose(page, "#reference-select", "Kart")
     clock, since = page.locator("#drive-time"), page.locator("#drive-gap-since")
@@ -495,9 +599,9 @@ def test_vehicles_are_saved_renamed_and_deleted(page):
     page.click("#save-vehicle")
     expect(status).to_have_text('veículo "F1 leve" salvo')
     expect(mine).to_have_text(["F1 leve"])
+    choose(page, "#vehicle-select", "Kart")
     page.reload()
     wait_for_lap(page)
-    assert text(page, "#lap-time") != lap
     choose(page, "#vehicle-select", "F1 leve")
     assert text(page, "#lap-time") == lap
     assert (param("mass").input_value(), param("power_kw").input_value()) == ("790.5", "483.4")
