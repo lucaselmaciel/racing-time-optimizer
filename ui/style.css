@@ -95,8 +95,6 @@ main {
 .drive-time { top: 10px; left: 10px; padding: 5px 10px; font-size: 16px; font-weight: 600; }
 .drive-gap { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
 .drive-gap b { font-size: 14px; }
-.drive-gap .ahead { color: #6da7ec; }
-.drive-gap .behind { color: #f0ab22; }
 .drive-gauges { right: 10px; bottom: 10px; display: flex; align-items: center; gap: 12px; padding: 8px 14px 8px 10px; }
 .drive-speed { display: grid; grid-template-columns: auto auto; column-gap: 6px; align-items: baseline; color: var(--text-secondary); font-size: 12px; }
 .drive-speed b { min-width: 76px; text-align: right; font-size: 40px; line-height: 1; color: var(--text-primary); }
@@ -169,6 +167,32 @@ main {
 .swatch-reference { background: var(--series-reference); }
 .swatch-area { height: 10px; opacity: 0.6; }
 [hidden] { display: none !important; }
+
+/* Diferença de tempo: quem está na frente, o atual ou a referência. */
+.ahead { color: #6da7ec; }
+.behind { color: #f0ab22; }
+
+/* Alinhada com o eixo do gráfico logo abaixo: cada setor tem a largura do seu trecho. */
+.sectors { display: grid; }
+.sectors button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  min-width: 0;
+  padding: 4px 8px;
+  text-align: left;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-left: 1px solid var(--baseline);
+  border-radius: 0;
+}
+.sectors button:hover:enabled { background: #242423; }
+.sectors button:disabled { opacity: 1; }
+.sectors b { font-size: 16px; color: var(--text-primary); }
 
 #speed-canvas { width: 100%; height: 180px; display: block; cursor: pointer; }
 #delta-canvas { width: 100%; height: 140px; display: block; cursor: pointer; }

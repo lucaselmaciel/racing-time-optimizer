@@ -55,7 +55,7 @@
               <button id="drive-camera"></button>
             </div>
           </div>
-          <p class="hint">Linha no asfalto: <i class="swatch line-accelerate"></i> acelera · <i class="swatch line-hold"></i> mantém · <i class="swatch line-brake"></i> freia. Clique no gráfico de velocidade para levar o carro até o ponto.<span id="ghost-hint" hidden> O carro translúcido e a linha tracejada são a referência: o clique põe os dois carros juntos naquele ponto.</span></p>
+          <p class="hint">Linha no asfalto: <i class="swatch line-accelerate"></i> acelera · <i class="swatch line-hold"></i> mantém · <i class="swatch line-brake"></i> freia. Clique no gráfico de velocidade ou num setor para levar o carro até o ponto.<span id="ghost-hint" hidden> O carro translúcido e a linha tracejada são a referência: o clique põe os dois carros juntos naquele ponto.</span></p>
         </div>
       </div>
       <div class="chart-panel">
@@ -66,6 +66,11 @@
             <span class="legend-item" id="legend-reference" hidden><i class="swatch swatch-reference"></i>referência</span>
             <span class="legend-item" id="legend-grip"><i class="swatch swatch-grip"></i>limite de grip</span>
           </div>
+        </div>
+        <div id="sectors" class="sectors" title="Os setores dividem a pista em três partes parecidas, sem cortar curvas. Não são os oficiais. Clique para levar o carro até o começo do setor.">
+          <button><span>Setor 1</span><b></b><span></span></button>
+          <button><span>Setor 2</span><b></b><span></span></button>
+          <button><span>Setor 3</span><b></b><span></span></button>
         </div>
         <canvas id="speed-canvas"></canvas>
         <div id="car-cursor" class="car-cursor" hidden></div>

@@ -102,6 +102,12 @@ def test_width_and_kerb_use_are_saved_and_have_defaults(client):
     assert (loaded["width"], loaded["kerb_use"]) == (0.7, 0.4)
 
 
+def test_track_detail_brings_three_sectors(client):
+    track = client.get("/api/tracks/1").json()
+    first, second, third = track["sector_starts"]
+    assert first == 0.0 < second < third < track["length"]
+
+
 def test_track_detail_brings_the_kerbs(client):
     track = client.get("/api/tracks/1").json()
     for kerb in (track["kerb_right"], track["kerb_left"]):
