@@ -215,6 +215,14 @@ def test_rain_takes_grip_from_every_calculation(client, monkeypatch):
     assert times == sorted(times) and times[2] > 1.1 * times[0]
 
 
+def test_track_detail_brings_where_the_race_strategy_starts(client, monkeypatch):
+    facts = client.get("/api/tracks/1").json()["race"]
+    assert facts["wear"] == {} and facts["laps"] > 100  # Norisring é curta e não recebe a F1
+    monkeypatch.setattr(track_data, "_RACES", {"Norisring": dict(laps=80, pit_loss=21.5, wear={"2024": 0.04, "2025": 0.08})})
+    facts = client.get("/api/tracks/1").json()["race"]
+    assert facts == dict(laps=80, pit_loss=21.5, wear={"2024": 0.04, "2025": 0.08}, typical_wear=0.06)
+
+
 def test_unknown_surface_is_refused(client):
     response = client.post("/api/laptime", json={**lap_payload(), "surface": "snow"})
     assert response.status_code == 422

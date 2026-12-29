@@ -8,7 +8,7 @@ Tudo o que a página faz, por assunto. Para instalar e dar os primeiros passos, 
 - [Visão do carro](#visão-do-carro)
 - [Comparar](#comparar): com outro traçado, outro veículo ou a pole real
 - [Gráficos e setores](#gráficos-e-setores)
-- [Análises](#análises): o que mais melhora a volta, asa ideal e tempos na pista
+- [Análises](#análises): o que mais melhora a volta, asa ideal, estratégia de corrida e tempos na pista
 - [O que o cálculo leva em conta](#o-que-o-cálculo-leva-em-conta)
 - [O que a página lembra](#o-que-a-página-lembra)
 
@@ -151,6 +151,24 @@ pistas foi conferida com as voltas das equipes de F1 em 2025; para os outros ve�
 Ao salvar o carro com a asa ideal, o nome já vem sugerido, como "Fórmula 1 2025 — Monza", e ele guarda também a asa de que
 partiu, para o teste dar a mesma resposta em outra pista.
 
+### Estratégia de corrida
+
+<img src="imagens/estrategia.webp" width="80%" alt="Painel da estratégia em Suzuka: o controle do desgaste, as faixas de uma, duas e três paradas e a tabela com os tempos">
+
+Quantas vezes compensa parar para trocar os pneus? Depende de quanto eles se desgastam, e é isso que você escolhe: a cada volta, o
+pneu fica esse tanto mais lento. As faixas embaixo do controle mostram até que desgaste vale cada número de paradas, e a tabela, em que
+volta parar, o tempo de corrida e a diferença para a melhor.
+
+- **Desgaste medido:** em 16 pistas, há botões com o valor de cada ano, medido em corridas secas de F1, e os traços amarelos mostram
+  onde eles caem. A página começa com a média deles. Nas outras, começa com a média de todas.
+- **Não é uma previsão.** Prever o número de paradas com o desgaste de outros anos foi testado: acerta 57% das corridas, menos do que dizer
+  sempre "2". Na mesma pista, o desgaste muda muito de um ano para o outro.
+- **Voltas, tempo da parada e paradas obrigatórias** também podem mudar. O padrão é o da corrida de F1 naquela pista, com uma parada
+  obrigatória, porque em pista seca o regulamento pede dois tipos de pneu.
+- **O que fica de fora:** o combustível, que deixa o carro mais rápido ao longo da corrida, mas igual em qualquer estratégia; o
+  trânsito; o safety car; e a diferença entre os tipos de pneu. O desgaste cresce sempre no mesmo ritmo, sem a queda brusca do pneu
+  no fim da vida.
+
 ### Tempos nesta pista
 
 <img src="imagens/tempos.webp" width="60%" alt="Tabela com o tempo de volta dos 13 veículos em Monza">
@@ -174,7 +192,7 @@ O modelo considera a pista plana, sem subidas, descidas nem inclinação. O quan
 
 ## O que a página lembra
 
-Ao recarregar, voltam a pista e a condição dela, o veículo com as mudanças do painel, os pontos do traçado, mesmo não salvos, a comparação e a
-câmera. Isso fica guardado só no navegador. O histórico de desfazer recomeça a cada carregamento.
+Ao recarregar, voltam a pista e a condição dela, o veículo com as mudanças do painel, os pontos do traçado, mesmo não salvos, a comparação, a
+estratégia de corrida e a câmera. Isso fica guardado só no navegador. O histórico de desfazer recomeça a cada carregamento.
 
 Quando o veículo ou o traçado tem mudanças não salvas, um aviso amarelo diz quais são, com um botão para **Descartar**.

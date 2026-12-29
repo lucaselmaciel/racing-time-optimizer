@@ -1,10 +1,12 @@
 """O que se sabe de cada pista além do mapa, pelo nome dela."""
 import json
+import math
 from pathlib import Path
 
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 OFFICIAL_SECTORS_FILE = _DATA_DIR / "official_sectors.json"
 TRACK_GRIP_FILE = _DATA_DIR / "track_grip.json"
+RACE_FILE = _DATA_DIR / "race.json"
 POLE_LAPS_DIR = _DATA_DIR / "telemetry" / "poles"
 
 
@@ -40,6 +42,31 @@ def track_grip(name: str) -> float | None:
 # Quanto do grip da pista seca sobra em cada condição. "damp" é a pista de pneu intermediário e
 # "wet", a de pneu de chuva. Medido nas voltas de F1 com esses pneus: `python -m validation.rain`.
 SURFACE_GRIP = {"dry": 1.0, "damp": 0.74, "wet": 0.59}
+
+
+# Corridas secas de F1 em cada pista: voltas, tempo perdido na parada (s) e desgaste do pneu em cada
+# temporada (s por volta). O arquivo é gerado por `python -m validation.race`.
+_RACES: dict[str, dict] = _load(RACE_FILE)
+_RACE_DISTANCE = 305_000.0  # a F1 corre o menor número de voltas que passa desta distância (m)
+
+
+def race_facts(name: str, length: float) -> dict:
+    """De onde a estratégia de corrida parte nesta pista, de `length` metros. Sem corridas medidas, o tempo
+    da parada e o desgaste são os da média das outras."""
+    known = _RACES.get(name)
+    if known is not None:
+        return dict(known, typical_wear=round(_mean(known["wear"].values()), 3))
+    return dict(
+        laps=math.ceil(_RACE_DISTANCE / length),
+        pit_loss=round(_mean(race["pit_loss"] for race in _RACES.values()), 1),
+        wear={},
+        typical_wear=round(_mean(wear for race in _RACES.values() for wear in race["wear"].values()), 3),
+    )
+
+
+def _mean(values) -> float:
+    values = list(values)
+    return sum(values) / len(values)
 
 
 def pole_lap(name: str) -> dict | None:

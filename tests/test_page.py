@@ -859,6 +859,47 @@ def test_a_saved_car_as_reference_follows_what_happens_to_it(page):
     assert page.locator("#reference-select").input_value() == ""
 
 
+def test_race_strategy_follows_the_wear(page):
+    rows, summary, wear = page.locator("#strategy-rows tr"), page.locator("#strategy-summary"), page.locator("#race-wear")
+    best = lambda: text(page, "#strategy-rows .best td:first-child")
+    assert page.locator("#race-laps").input_value() == "53"  # Monza
+    lap = page.evaluate("state.lap.lap_time")
+
+    # Um ano medido põe o desgaste dele.
+    page.locator("#wear-measured button", has_text="2025").click()
+    assert float(wear.input_value()) == page.evaluate("state.track.race.wear['2025']")
+    assert best() == "1"
+    expect(rows.first).to_contain_text("27")
+    page.evaluate("(value) => { $('race-wear').value = value; $('race-wear').dispatchEvent(new Event('input')); }", "0.2")
+    assert best() == "2" and "chosen" in page.locator("#wear-ranges span").nth(1).get_attribute("class")
+    expect(summary).to_contain_text("O mais rápido é fazer 2 paradas")
+    # 53 voltas mais o tempo das paradas e do pneu.
+    hours, minutes, seconds = map(int, text(page, "#strategy-rows .best td:nth-child(3)").split(":"))
+    assert 3600 * hours + 60 * minutes + seconds == pytest.approx(53 * lap + 2 * 25.4 + 0.2 * (2 * 153 + 136), abs=1)
+
+    # Um valor inválido no meio da digitação não estraga nada; sem parada obrigatória e sem desgaste, não se para.
+    page.locator("#race-laps").fill("")
+    page.locator("#race-laps").fill("1")
+    assert best() == "2"
+    page.locator("#race-stops").fill("0")
+    page.evaluate("(value) => { $('race-wear').value = value; $('race-wear').dispatchEvent(new Event('input')); }", "0")
+    expect(summary).to_contain_text("Não parar é o mais rápido")
+    page.locator("#race-laps").fill("40")
+
+    # A página lembra; outra pista começa com os números dela.
+    page.reload()
+    wait_for_lap(page)
+    assert [page.locator(f"#race-{name}").input_value() for name in ("laps", "stops", "wear")] == ["40", "0", "0"]
+    choose(page, "#track-select", "Norisring")
+    expect(page.locator("#wear-measured")).to_contain_text("não foi medido")
+    assert page.locator("#race-stops").input_value() == "1" and int(page.locator("#race-laps").input_value()) > 100
+    page.locator("#race-laps").fill("5")
+    page.locator("#race-stops").fill("7")
+    expect(summary).to_contain_text("Não cabem tantas paradas")
+    page.locator("#trajectory-select").select_option("")
+    expect(page.locator("#strategy")).to_be_hidden()
+
+
 def test_ranks_every_car_on_the_track(page):
     page.on("dialog", lambda dialog: dialog.accept())
     rows, button = page.locator("#ranking-rows tr"), page.locator("#compute-ranking")

@@ -28,6 +28,9 @@ otimizado para ele. Conclusões de 28/12/2026; os números completos estão em [
    [asa.md](asa.md).
 9. **A chuva tira 26% do grip com pneu intermediário e 41% com pneu de chuva.** Um número só, para curva, freada e tração,
    basta: o erro por setor é de 1,8% e 2,5%. Os números estão em [chuva.md](chuva.md).
+10. **Não dá para prever o número de paradas de uma corrida com os números de outros anos.** O modelo acerta 57%, e dizer sempre "2"
+    acerta 62%. A conta funciona, mas o desgaste do pneu muda demais de um ano para o outro. Os números estão em
+    [corrida.md](corrida.md).
 
 ![Velocidade mínima em cada curva, real e modelo](curvas.svg)
 
@@ -124,6 +127,24 @@ com que a "Fórmula 1 2025" a repete. A aplicação usa a mediana.
   usando.
 - **Só foi medida com carros de F1.** Para os outros veículos, é uma suposição.
 
+## Desgaste dos pneus e estratégia
+
+`validation/race.py` mede, nas 40 corridas secas de 2023 a 2025 em 16 pistas do projeto, quanto o pneu piora a cada volta e quanto custa
+uma parada. A ideia era prever a estratégia. Os quatro critérios foram fixados antes, e dois falharam.
+
+- **A parada e o desgaste são medidos com firmeza.** O tempo perdido na parada muda 0,65 s de um ano para o outro, e o desgaste de dois
+  anos prevê o do terceiro com 0,36 s de erro em 20 voltas.
+- **O número de paradas não se prevê, que era o critério decisivo.** Uma diferença pequena de desgaste já troca uma parada por duas, e em
+  Suzuka ele caiu de 0,117 para 0,038 s por volta entre 2024 e 2025. Além disso, 8 dos 17 erros foram em corridas com paradas no safety
+  car ou com bandeira vermelha.
+- **Com o desgaste da própria corrida, a conta acerta 72%.** Por isso, a aplicação deixa a pessoa escolher o desgaste, em vez de dizer
+  qual será a estratégia.
+- **O combustível também falhou, por pouco.** Os carros melhoram 34% mais por volta do que o modelo prevê só pela massa, e o limite era
+  30%. Uma explicação provável é a pista, que ganha borracha ao longo da corrida, mas isso não foi separado. Não afeta a escolha das
+  paradas, porque vale igual para qualquer estratégia.
+- **O desgaste é uma média dos tipos de pneu** e só vale para a F1. A primeira contagem das paradas estava errada: em algumas corridas, a
+  OpenF1 numera os pneus com uma volta a menos, e a passagem pelos boxes atrás do safety car parece uma parada.
+
 ## Como a "Fórmula 1 2025" foi calibrada
 
 - **Grip em curva:** pela velocidade mínima em cada uma das 73 curvas.
@@ -168,8 +189,9 @@ com que a "Fórmula 1 2025" a repete. A aplicação usa a mediana.
 .\.venv\Scripts\python -m validation.grip        # mede a aderência das pistas; depende do veículo em app/seed.py
 .\.venv\Scripts\python -m validation.wings       # confere a asa ideal; depende do veículo e da aderência
 .\.venv\Scripts\python -m validation.rain        # mede o grip na chuva; depende do veículo e da aderência
+.\.venv\Scripts\python -m validation.race        # mede o desgaste dos pneus e as paradas
 .\.venv\Scripts\python -m validation.report      # compara os veículos e gera resultados.md (cerca de 20 segundos)
 ```
 
 A calibração não altera o projeto: para valer, copie os parâmetros para `app/seed.py` e rode `python -m app.seed`. Na
-primeira vez, o download da telemetria leva cerca de 3 minutos, por causa do limite de 30 pedidos por minuto da OpenF1; o das voltas das equipes, uns 5, e o das voltas na chuva, cerca de 1.
+primeira vez, o download da telemetria leva cerca de 3 minutos, por causa do limite de 30 pedidos por minuto da OpenF1; o das voltas das equipes, uns 5, o das voltas na chuva, cerca de 1, e o das corridas, uns 5.
