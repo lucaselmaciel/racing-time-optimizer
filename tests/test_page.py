@@ -111,9 +111,20 @@ def errors():
 
 
 @pytest.fixture
-def page(request, browser, app_url, errors):
+def device():
+    """A tela e o tipo de aparelho, como opções do navegador. `on_device` troca."""
+    return dict(viewport=dict(width=1500, height=1200))
+
+
+def on_device(width, height):
+    return pytest.mark.parametrize("device", [dict(viewport=dict(width=width, height=height), has_touch=True, is_mobile=True)],
+                                   ids=[f"{width}x{height}"])
+
+
+@pytest.fixture
+def page(request, browser, app_url, errors, device):
     # Com menos movimento, o carro começa parado: nada muda na tela sozinho.
-    context = browser.new_context(viewport=dict(width=1500, height=1200), reduced_motion="reduce")
+    context = browser.new_context(**device, reduced_motion="reduce")
     context.set_default_timeout(15_000)
     page = context.new_page()
     page.on("pageerror", lambda error: errors.append(f"erro na página: {error}"))
@@ -897,3 +908,214 @@ def test_charts_and_sectors_move_the_car(page):
     page.locator("#drive-play").click()
     expect(clock).not_to_have_text(stopped)
     page.locator("#drive-play").click()
+
+
+class Fingers:
+    """Dedos na tela, com a rolagem e os gestos do próprio navegador. O Playwright só dá toques."""
+
+    def __init__(self, page):
+        self.page = page
+        self.session = page.context.new_cdp_session(page)
+
+    def send(self, kind, *spots):
+        touches = [dict(x=x, y=y, id=finger) for finger, (x, y) in enumerate(spots)]
+        self.session.send("Input.dispatchTouchEvent", dict(type=kind, touchPoints=touches))
+
+    def slide(self, start, end, hold=0):
+        """De `start` a `end`, um lugar por dedo, depois de `hold` ms parado."""
+        for count in range(1, len(start) + 1):
+            self.send("touchStart", *start[:count])
+        self.page.wait_for_timeout(hold)
+        for step in range(1, 9):
+            self.send("touchMove", *[(a + (c - a) * step / 8, b + (d - b) * step / 8) for (a, b), (c, d) in zip(start, end)])
+            self.page.wait_for_timeout(16)
+        self.send("touchEnd")
+
+    def tap(self, spot):
+        self.page.touchscreen.tap(*spot)
+
+
+def points_of(page):
+    return page.evaluate("state.controlPoints")
+
+
+def between_points(page, index):
+    """O meio da pista entre um ponto de controle e o seguinte."""
+    x, y = page.evaluate("""(i) => {
+        const t = state.track, [a, b] = [state.controlPoints[i], state.controlPoints[i + 1]];
+        const k = trackIndexAtS((a.s + b.s) / 2);
+        return toScreen(t.x[k], t.y[k]);
+    }""", index)
+    box = page.locator("#track-canvas").bounding_box()
+    return box["x"] + x, box["y"] + y
+
+
+@on_device(390, 844)
+def test_swiping_over_the_map_scrolls_the_page(page):
+    fingers, before = Fingers(page), points_of(page)
+    x, y = control_point(page, 5)
+    fingers.slide([(x, y)], [(x, y - 150)])
+    page.wait_for_function("scrollY > 60")
+    assert points_of(page) == before
+    expect(page.locator("#undo")).to_be_disabled()
+    expect(page.locator("#picked-point")).to_be_hidden()
+
+
+@on_device(390, 844)
+def test_points_move_with_a_finger(page):
+    fingers, before = Fingers(page), points_of(page)
+    first = text(page, "#lap-time")
+    x, y = control_point(page, 5)
+    fingers.slide([(x, y)], [(x + 20, y + 25)], hold=350)
+    expect(page.locator("#undo")).to_be_enabled()
+    wait_for_lap(page)
+    moved = points_of(page)
+    assert [i for i, (a, b) in enumerate(zip(before, moved)) if a != b] == [5]
+    assert page.evaluate("scrollY") == 0
+    assert text(page, "#lap-time") != first
+
+    # O ponto continua escolhido e agora sai com o dedo, sem esperar.
+    expect(page.locator("#picked-point")).to_be_visible()
+    x, y = control_point(page, 5)
+    fingers.slide([(x, y)], [(x - 20, y - 25)])
+    page.wait_for_function("state.done.length === 2")
+    assert points_of(page)[5] != moved[5]
+    assert page.evaluate("scrollY") == 0
+    page.locator("#undo").tap()
+    page.wait_for_function("state.done.length === 1")
+    page.locator("#undo").tap()
+    wait_for_lap(page)
+    assert points_of(page) == before
+    expect(page.locator("#picked-point")).to_be_hidden()
+
+
+@on_device(390, 844)
+def test_a_tap_creates_picks_and_removes_points(page):
+    fingers, points, picked = Fingers(page), page.locator("#stat-points"), page.locator("#picked-point")
+    expect(points).to_have_text("24")
+    page.locator("#zoom-in").tap()
+    x, y = between_points(page, 12)
+    fingers.tap((x, y))
+    expect(points).to_have_text("25")
+    expect(picked).to_be_visible()
+    # Tocar de novo larga o ponto. O toque não vira clique do mouse: dois seguidos o removeriam.
+    page.evaluate("window.clicks = 0; trackCanvas.addEventListener('click', () => { clicks += 1; })")
+    fingers.tap((x, y))
+    expect(picked).to_be_hidden()
+    fingers.tap((x, y))
+    expect(picked).to_be_visible()
+    expect(points).to_have_text("25")
+    assert page.evaluate("clicks") == 0
+    # Segurar um ponto e soltar sem arrastar também o escolhe, e não muda nada.
+    x, y = control_point(page, 14)
+    fingers.send("touchStart", (x, y))
+    page.wait_for_function("state.drag === 14")
+    fingers.send("touchEnd")
+    page.wait_for_function("state.drag === null && pickedIndex() === 14")
+    assert page.evaluate("state.done.length") == 1
+    page.locator("#remove-point").tap()
+    expect(points).to_have_text("24")
+    expect(picked).to_be_hidden()
+    assert page.evaluate("state.done.map((step) => step.name)") == ["criar ponto", "remover ponto"]
+    wait_for_lap(page)
+
+
+@on_device(390, 844)
+def test_two_fingers_zoom_and_move_the_map(page):
+    fingers, before = Fingers(page), points_of(page)
+    # O primeiro dedo cai num ponto e chega a pegá-lo: com o segundo, o gesto vira pinça.
+    x, y = control_point(page, 5)
+    where = page.evaluate("([x, y]) => toWorld(x - trackCanvas.getBoundingClientRect().x, y - trackCanvas.getBoundingClientRect().y)", [x, y + 20])
+    fingers.send("touchStart", (x, y))
+    page.wait_for_function("state.drag === 5")
+    fingers.send("touchMove", (x, y + 20))
+    page.wait_for_function("state.controlPoints[5].s !== %r || state.controlPoints[5].alpha !== %r" % (before[5]["s"], before[5]["alpha"]))
+    fingers.send("touchStart", (x, y + 20), (x + 40, y + 20))
+    fingers.send("touchMove", (x - 20, y + 20), (x + 60, y + 20))
+    fingers.send("touchEnd")
+    assert page.evaluate("view.scale / view.fitScale") == pytest.approx(2.0, rel=0.02)
+    assert points_of(page) == before
+    # O meio dos dedos não saiu do lugar: o que estava em x + 20 continua lá.
+    box = page.locator("#track-canvas").bounding_box()
+    middle = page.evaluate("([x, y]) => toWorld(x, y)", [x + 20 - box["x"], y + 20 - box["y"]])
+    scale = page.evaluate("view.fitScale")
+    assert middle[0] == pytest.approx(where[0] + 20 / scale, abs=1 / scale)
+
+    view = page.evaluate("({...view})")
+    fingers.slide([(150, 300), (250, 300)], [(180, 260), (280, 260)])
+    after = page.evaluate("({...view})")
+    assert (after["ox"] - view["ox"], after["oy"] - view["oy"]) == pytest.approx((30, -40), abs=1)
+    assert after["scale"] == pytest.approx(view["scale"], rel=0.01)
+    assert page.evaluate("scrollY") == 0
+    assert points_of(page) == before
+
+    # A barra de endereço some, a janela muda de altura, e a aproximação continua.
+    page.evaluate("window.dispatchEvent(new Event('resize'))")
+    assert page.evaluate("view.scale") == after["scale"]
+    page.set_viewport_size(dict(width=844, height=390))
+    page.wait_for_function("view.width === trackCanvas.clientWidth && view.scale === view.fitScale")
+
+
+@on_device(390, 844)
+def test_a_finger_reads_the_chart(page):
+    fingers, chart = Fingers(page), page.locator("#speed-canvas")
+    chart.scroll_into_view_if_needed()
+    box = chart.bounding_box()
+    y = box["y"] + 80
+    fingers.send("touchStart", (box["x"] + 100, y))
+    fingers.send("touchMove", (box["x"] + 200, y))
+    tooltip = page.locator("#chart-tooltip")
+    expect(tooltip).to_contain_text("km/h")
+    # Acima do dedo, e dentro da tela.
+    shown = tooltip.bounding_box()
+    assert shown["y"] + shown["height"] < y and shown["x"] >= 0 and shown["x"] + shown["width"] <= 390
+    # Se o dedo sai em movimento, o navegador gasta o próximo toque para parar a rolagem.
+    page.wait_for_timeout(250)
+    fingers.send("touchEnd")
+    expect(tooltip).to_be_hidden()
+    clock = page.evaluate("driveView.clock")
+    fingers.tap((box["x"] + 200, y))
+    page.wait_for_function("(clock) => driveView.clock !== clock", arg=clock)
+
+
+def test_fits_the_screen_of_phones_and_tablets(page):
+    choose(page, "#vehicle-select", "Fórmula 1 2025")
+    choose(page, "#reference-select", "Protótipo LMP")
+    page.locator("#compute-ranking").click()
+    page.wait_for_function("$('compute-ranking').hidden", timeout=60_000)
+    # Cada sistema tem a sua letra. Com uma larga, cabe com as outras também.
+    page.add_style_tag(content="body { font-family: Verdana, 'DejaVu Sans', sans-serif; }")
+    for width in (340, 390, 800, 1024, 1280):
+        page.set_viewport_size(dict(width=width, height=900))
+        page.wait_for_function("view.width === trackCanvas.clientWidth")
+        layout = page.evaluate("""() => {
+            const box = (id) => $(id).getBoundingClientRect();
+            const over = [...document.querySelectorAll("body *")].filter((e) => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 0.5);
+            return { page: document.documentElement.scrollWidth, over: over.map((e) => e.id || e.className || e.tagName), map: box("track-canvas").width,
+                     tops: ["track-canvas", "drive-canvas", "track-select", "speed-canvas", "ranking"].map((id) => box(id).top) };
+        }""")
+        assert layout["over"] == [] and layout["page"] <= width, width
+        if width <= 900:
+            # O cabeçalho fica sempre à vista: não pode cobrir o mapa.
+            assert page.locator("header").bounding_box()["height"] < 80
+            assert layout["map"] > 0.9 * width
+            assert layout["tops"] == sorted(layout["tops"])
+        else:
+            assert layout["map"] > 400
+
+
+@on_device(390, 844)
+def test_map_buttons_never_cover_the_track(page):
+    for width, height in ((390, 844), (1280, 800)):
+        page.set_viewport_size(dict(width=width, height=height))
+        page.wait_for_function("view.width === trackCanvas.clientWidth")
+        for track in ("Monza", "Norisring", "Spa"):
+            choose(page, "#track-select", track)
+            covered = page.evaluate("""() => {
+                const buttons = document.querySelector(".zoom-controls").getBoundingClientRect(), map = trackCanvas.getBoundingClientRect();
+                return state.track.x.filter((x, i) => {
+                    const [px, py] = toScreen(x, state.track.y[i]);
+                    return px + map.left > buttons.left && px + map.left < buttons.right && py + map.top > buttons.top && py + map.top < buttons.bottom;
+                }).length;
+            }""")
+            assert covered == 0, (track, width)

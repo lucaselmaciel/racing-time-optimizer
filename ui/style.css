@@ -50,7 +50,7 @@ main {
 .canvas-panel { min-width: 0; }
 
 /* Mapa e visão do carro lado a lado; um embaixo do outro quando não cabem. */
-.views { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr)); column-gap: 16px; }
+.views { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); column-gap: 16px; }
 
 .track-wrap { position: relative; overflow: hidden; border-radius: 8px; }
 
@@ -139,6 +139,11 @@ main {
   border-radius: 8px;
   cursor: crosshair;
   display: block;
+  /* Um dedo rola a página; a pinça e o arraste de um ponto são do mapa. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .zoom-controls {
@@ -161,6 +166,8 @@ main {
 .zoom-controls .group-start { margin-top: 8px; }
 
 .hint { color: var(--muted); font-size: 12px; margin: 6px 2px 14px; }
+/* No lugar da dica, com um ponto escolhido pelo toque: ele não tem o duplo clique. */
+.picked-point { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-secondary); }
 
 .chart-panel {
   position: relative;
@@ -213,6 +220,7 @@ main {
 .sectors button:disabled { opacity: 1; }
 .sectors b { font-size: 16px; color: var(--text-primary); }
 
+#speed-canvas, #delta-canvas, #wing-canvas { touch-action: pan-y; }
 #speed-canvas { width: 100%; height: 180px; display: block; cursor: pointer; }
 #delta-canvas { width: 100%; height: 140px; display: block; cursor: pointer; }
 #delta-block { margin-top: 14px; }
@@ -339,3 +347,49 @@ legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
 
 .status { color: var(--muted); font-size: 12px; min-height: 16px; margin: 0; }
 .status.error { color: #e66767; }
+
+/* ---------- Tela estreita ---------- */
+/* Uma coluna só: mapa, visão do carro, a lateral e, depois dela, os gráficos. O tempo de volta
+   fica sempre à vista. */
+@media (max-width: 900px) {
+  header { position: sticky; top: 0; z-index: 10; gap: 12px; padding: 8px 12px; background: var(--page); }
+  main { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .canvas-panel { display: contents; }
+  .views, .sidebar { order: -1; }
+  .gains, .wing, .ranking { margin-top: 0; }
+  #track-canvas, .drive-wrap { height: clamp(300px, 55vh, 520px); }
+  /* No tablet em pé, os campos ficam lado a lado. */
+  .sidebar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+  #optimize, #vehicle-params, .stats, .status { grid-column: 1 / -1; }
+  #vehicle-params, .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); column-gap: 32px; }
+}
+
+@media (max-width: 600px) {
+  #lap-label { display: none; }
+  h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* O tempo e a comparação vêm antes do nome do app, que cede o lugar. */
+  .hero { flex-shrink: 0; max-width: calc(100% - 12px); }
+  #lap-delta { text-align: right; }
+  .zoom-controls { left: 10px; right: auto; flex-direction: row; }
+  .zoom-controls .group-start { margin: 0 0 0 8px; }
+  .ranking th, .ranking td { padding-left: 4px; padding-right: 4px; }
+  /* Com letras largas, o nome do carro cede para a tabela caber. */
+  .ranking td:nth-child(2) { overflow-wrap: anywhere; }
+  .ranking small { white-space: normal; }
+}
+
+/* ---------- Toque ---------- */
+.for-touch { display: none; }
+button { touch-action: manipulation; }
+
+@media (pointer: coarse) {
+  .for-mouse { display: none; }
+  .for-touch { display: block; }
+  /* Com menos de 16px, o iPhone aproxima a página ao abrir um campo. */
+  select, input { font-size: 16px; }
+  select, input, button { min-height: 40px; }
+  .zoom-controls button { width: 40px; height: 40px; }
+  .drive-controls button { height: 40px; }
+  .ranking td { padding-top: 10px; padding-bottom: 10px; }
+  .ranking td button { min-height: 0; }
+}
