@@ -26,6 +26,8 @@ otimizado para ele. Conclusões de 28/12/2026; os números completos estão em [
 8. **O modelo sabe quais pistas pedem mais asa.** A ordem das asas ideais que ele calcula acompanha a do arrasto que as
    equipes usaram em 2025 (correlação de 0,74) e a da nota de downforce da Pirelli (0,76). Os números estão em
    [asa.md](asa.md).
+9. **A chuva tira 26% do grip com pneu intermediário e 41% com pneu de chuva.** Um número só, para curva, freada e tração,
+   basta: o erro por setor é de 1,8% e 2,5%. Os números estão em [chuva.md](chuva.md).
 
 ![Velocidade mínima em cada curva, real e modelo](curvas.svg)
 
@@ -104,6 +106,24 @@ confere o resultado com o que as equipes fizeram.
 - **A aderência já inclui parte da asa.** Ela foi ajustada com a mesma asa em toda pista. Por isso, com a asa ideal, a
   "Fórmula 1 2025" pode ficar uns 0,3 a 0,4 s mais rápida que a pole.
 
+## Quanto grip a chuva tira
+
+`validation/rain.py` pega a volta mais rápida com cada pneu de chuva em cada treino e classificação de 2023 a 2025 e acha o grip
+com que a "Fórmula 1 2025" a repete. A aplicação usa a mediana.
+
+- **O critério foi fixado antes: erro médio por setor de até 2,5%.** Com o intermediário passa com folga (1,8%); com o pneu
+  de chuva, por pouco (2,48%), e são só três sessões. No seco, em anos fora do ajuste, ele fica entre 1,4% e 1,9%.
+- **O tempo de volta bate com o que a Pirelli diz.** Para ela, o intermediário passa a valer a pena com a volta em
+  [112% da seca](https://www.motorsport.com/f1/news/what-pirelli-wants-to-change-about-the-f1-tyre-nobody-ever-uses-/10735569/),
+  e o pneu de chuva, com uns 118%. Aqui, a volta mais rápida com cada um ficou em 115% e 125%.
+- **Chuva não é uma coisa só.** Em metade das sessões de intermediário, o grip ficou entre 0,64 e 0,75. A volta mais rápida
+  costuma vir no momento menos molhado da sessão.
+- **As corridas ficaram de fora**, porque de tanque cheio o carro é mais lento por outro motivo. As que têm intermediário dão um
+  valor parecido (0,735).
+- **O modelo não conhece** poças, o trilho que seca antes, a borracha que escorrega na água nem a zebra molhada, que ele continua
+  usando.
+- **Só foi medida com carros de F1.** Para os outros veículos, é uma suposição.
+
 ## Como a "Fórmula 1 2025" foi calibrada
 
 - **Grip em curva:** pela velocidade mínima em cada uma das 73 curvas.
@@ -147,8 +167,9 @@ confere o resultado com o que as equipes fizeram.
 .\.venv\Scripts\python -m validation.sectors     # localiza os setores oficiais (cerca de 10 segundos)
 .\.venv\Scripts\python -m validation.grip        # mede a aderência das pistas; depende do veículo em app/seed.py
 .\.venv\Scripts\python -m validation.wings       # confere a asa ideal; depende do veículo e da aderência
+.\.venv\Scripts\python -m validation.rain        # mede o grip na chuva; depende do veículo e da aderência
 .\.venv\Scripts\python -m validation.report      # compara os veículos e gera resultados.md (cerca de 20 segundos)
 ```
 
 A calibração não altera o projeto: para valer, copie os parâmetros para `app/seed.py` e rode `python -m app.seed`. Na
-primeira vez, o download da telemetria leva cerca de 3 minutos, por causa do limite de 30 pedidos por minuto da OpenF1; o das voltas das equipes, uns 5.
+primeira vez, o download da telemetria leva cerca de 3 minutos, por causa do limite de 30 pedidos por minuto da OpenF1; o das voltas das equipes, uns 5, e o das voltas na chuva, cerca de 1.

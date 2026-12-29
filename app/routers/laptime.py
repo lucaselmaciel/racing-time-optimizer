@@ -11,7 +11,7 @@ router = APIRouter(prefix="/api/laptime", tags=["laptime"])
 @router.post("", response_model=schemas.LapResponse)
 def compute_laptime(payload: schemas.LapRequest, db: Session = Depends(get_db)):
     track_row, vehicle = find_track_and_vehicle(payload, db)
-    vehicle = services.on_track(vehicle, track_row)
+    vehicle = services.on_track(vehicle, track_row, payload.surface)
     track = services.get_engine_track(track_row)
     try:
         raceline, result = services.compute_lap(

@@ -37,6 +37,11 @@ def track_grip(name: str) -> float | None:
     return _GRIPS.get(name)
 
 
+# Quanto do grip da pista seca sobra em cada condição. "damp" é a pista de pneu intermediário e
+# "wet", a de pneu de chuva. Medido nas voltas de F1 com esses pneus: `python -m validation.rain`.
+SURFACE_GRIP = {"dry": 1.0, "damp": 0.74, "wet": 0.59}
+
+
 def pole_lap(name: str) -> dict | None:
     """Volta real da pole, se foi baixada nesta máquina com `python -m validation.poles`."""
     file = POLE_LAPS_DIR / f"{name.lower().replace(' ', '_')}.json"

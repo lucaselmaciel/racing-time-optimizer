@@ -50,6 +50,13 @@ class DriveView {
     this.settle();
   }
 
+  // De 0, pista seca com sol, a 1, molhada com o céu fechado.
+  setWetness(wetness) {
+    if (wetness === this.renderer.wetness) return;
+    this.renderer.wetness = wetness;
+    this.requestFrame();
+  }
+
   // A volta muda a cada ponto arrastado: o carro segue do mesmo lugar da pista.
   setLap(lap) {
     if (lap === this.driver.lap) return;

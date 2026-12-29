@@ -17,6 +17,7 @@ lento.*
 - **Andar na pista** em 3D, com a câmera atrás ou a bordo e a linha mostrando onde o carro acelera e onde freia.
 - **Comparar** dois traçados, dois carros ou a sua volta com a pole de 2025: um carro fantasma, a velocidade, os setores e
   onde cada um ganha tempo.
+- **Pôr a pista na chuva**, úmida ou molhada, com a perda de grip medida em voltas reais de F1.
 - **Montar o seu carro**: mudar massa, potência, grip e aerodinâmica, e salvar com o nome que quiser.
 - **Descobrir onde está o tempo**: quanto vale melhorar cada parâmetro, qual é a asa ideal para a pista e a tabela de
   tempos de todos os veículos.
@@ -88,15 +89,15 @@ privadas. Se a página não abrir no aparelho, veja nas configurações do Windo
 4. Veja a volta na **visão do carro**, ao lado do mapa. Um clique no gráfico de velocidade leva o carro até aquele ponto.
 5. Em **Comparar com**, escolha outro carro e veja onde cada um ganha tempo.
 
-O resto está no **[guia de uso](docs/uso.md)**: salvar traçados e carros, setores, pole real, zebra, asa ideal e o que o
-cálculo leva em conta.
+O resto está no **[guia de uso](docs/uso.md)**: salvar traçados e carros, setores, pole real, chuva, zebra, asa ideal e o
+que o cálculo leva em conta.
 
 ## Quanto dá para confiar nos tempos
 
 O modelo foi comparado com as voltas da pole de F1 de 2025 em 11 pistas. A "Fórmula 1 2025", calibrada com elas, erra
 1,7% no tempo de volta, em média, e 1,9% em pistas fora do ajuste. Com a aderência medida em cada pista, o erro nas
-poles de 2024, descontado o nível dos carros daquele ano, cai de 1,9% para 0,6%. Os outros veículos têm parâmetros
-aproximados. Conclusões e método em [docs/telemetria](docs/telemetria/README.md).
+poles de 2024, descontado o nível dos carros daquele ano, cai de 1,9% para 0,6%. Na chuva, a perda de grip
+vem de 16 voltas de F1 com pneu de chuva. Os outros veículos têm parâmetros aproximados. Conclusões e método em [docs/telemetria](docs/telemetria/README.md).
 
 ## Pistas e veículos
 

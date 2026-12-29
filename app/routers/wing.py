@@ -12,6 +12,6 @@ router = APIRouter(prefix="/api/wing", tags=["wing"])
 def compute_wing_laps(payload: schemas.VehicleOnTrack, db: Session = Depends(get_db)):
     track_row, vehicle = find_track_and_vehicle(payload, db)
     try:
-        return services.compute_wing_laps(track_row, vehicle)
+        return services.compute_wing_laps(track_row, vehicle, payload.surface)
     except ValueError as exc:
         raise HTTPException(422, str(exc))

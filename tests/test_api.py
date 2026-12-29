@@ -198,6 +198,29 @@ def test_laps_use_the_grip_of_the_track(client, monkeypatch):
     assert laps[1.1][0] < 0.99 * laps[1.0][0] and laps[1.1][1] < 0.99 * laps[1.0][1]
 
 
+def test_rain_takes_grip_from_every_calculation(client, monkeypatch):
+    monkeypatch.setattr(track_data, "_GRIPS", {"Norisring": 1.1})
+    left = client.get("/api/tracks/1").json()["surface_grip"]
+    assert left["dry"] == 1.0 > left["damp"] > left["wet"] > 0.4
+
+    # Com chuva, tudo sai como numa pista seca com menos aderência.
+    paths = ("/api/laptime", "/api/optimize", "/api/gains", "/api/wing")
+    ask = lambda **extra: [client.post(path, json={**lap_payload(), **extra}).json() for path in paths]
+    dry, rain = ask(), {surface: ask(surface=surface) for surface in ("dry", "damp", "wet")}
+    assert rain["dry"] == dry
+    for surface in ("damp", "wet"):
+        monkeypatch.setattr(track_data, "_GRIPS", {"Norisring": 1.1 * left[surface]})
+        assert rain[surface] == ask()
+    times = [rain[surface][0]["lap_time"] for surface in ("dry", "damp", "wet")]
+    assert times == sorted(times) and times[2] > 1.1 * times[0]
+
+
+def test_unknown_surface_is_refused(client):
+    response = client.post("/api/laptime", json={**lap_payload(), "surface": "snow"})
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"][-1] == "surface"
+
+
 def test_measured_grips_belong_to_known_tracks():
     grips = json.loads(track_data.TRACK_GRIP_FILE.read_text(encoding="utf-8"))
     # As pistas com telemetria são as mesmas dos setores oficiais.

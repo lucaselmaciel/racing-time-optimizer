@@ -730,6 +730,81 @@ def test_compares_with_another_car(page):
     assert abs(hundredths(text(page, "#lap-delta"))) < 1500
 
 
+def test_rain_changes_everything_that_depends_on_grip(page):
+    choose(page, "#vehicle-select", "Fórmula 1 2025")
+    optimize(page)
+    page.locator("#compute-ranking").click()
+    page.locator("#ranking-rows tr:not(.missing)").first.wait_for()
+    page.get_by_role("button", name="Testar asas").click()
+    expect(page.locator("#wing-result")).to_be_visible()
+    dry, grip = hundredths(text(page, "#lap-time")), text(page, "#stat-grip")
+    note, reference = page.locator("#surface-note"), page.locator("#reference-select")
+    expect(note).to_be_hidden()
+    assert "pista seca" not in reference.inner_text()
+
+    choose(page, "#surface-select", "Molhada")
+    expect(page.locator("#status")).to_contain_text("otimize de novo")
+    expect(note).to_contain_text("de grip")
+    assert text(page, "#stat-grip") != grip
+    assert page.evaluate("driveView.renderer.wetness") == 1
+    # A tabela e a asa eram da pista seca.
+    expect(page.locator("#ranking-result")).to_be_hidden()
+    expect(page.locator("#wing-result")).to_be_hidden()
+    expect(page.locator("#sectors")).to_contain_text("pole seca")
+    old_line = hundredths(text(page, "#lap-time"))
+    assert old_line > 1.1 * dry
+    optimize(page)
+    wet = hundredths(text(page, "#lap-time"))
+    assert wet < old_line
+    expect(page.locator("#trajectory-name")).to_have_value("Monza — Fórmula 1 2025 (molhada)")
+
+    # O mesmo carro na pista seca: a diferença é o que a chuva custa.
+    choose(page, "#reference-select", "este carro na pista seca")
+    expect(page.locator("#lap-delta")).to_contain_text("vs pista seca")
+    assert abs(hundredths(text(page, "#lap-delta")) - (wet - dry)) <= 1
+    summary = page.locator("#delta-summary")
+    expect(summary).to_contain_text("Na curva mais lenta")
+    expect(summary).not_to_contain_text("melhor traçado")
+    # A referência acompanha o carro do painel.
+    page.locator('[data-param="mass"]').fill("900")
+    page.wait_for_function("(lap) => state.reference.lap && state.reference.lap.lap_time > lap", arg=dry / 100 + 0.5)
+    expect(summary).to_contain_text("Na pista seca, o carro usa o melhor traçado para ela")
+    page.locator("#discard-vehicle").click()
+
+    choose(page, "#surface-select", "Úmida")
+    damp = hundredths(text(page, "#lap-time"))
+    assert dry < damp < wet
+    wait_for_lap(page)
+    page.evaluate("saveScreen()")
+    page.reload()
+    wait_for_lap(page)
+    assert page.locator("#surface-select").input_value() == "damp"
+    assert hundredths(text(page, "#lap-time")) == damp
+    expect(page.locator("#lap-delta")).to_contain_text("vs pista seca")
+
+    # De volta ao seco, a opção some, e a volta é a de antes.
+    choose(page, "#surface-select", "Seca")
+    assert "pista seca" not in reference.inner_text() and reference.input_value() == ""
+    expect(note).to_be_hidden()
+    assert text(page, "#stat-grip") == grip
+
+
+def test_a_line_for_another_condition_is_not_used(page):
+    held = []
+    page.route("**/api/optimize", held.append)
+    before = page.evaluate("state.controlPoints")
+    page.get_by_role("button", name="Otimizar traçado").click()
+    page.wait_for_function("$('optimize').disabled")
+    choose(page, "#surface-select", "Molhada")
+    lap = text(page, "#lap-time")
+    held[0].continue_()
+    page.unroute("**/api/optimize")
+    expect(page.locator("#status")).to_contain_text("mudou durante a otimização")
+    expect(page.locator("#optimize")).to_be_enabled()
+    assert page.evaluate("state.controlPoints") == before and text(page, "#lap-time") == lap
+    expect(page.locator("#undo")).to_be_disabled()
+
+
 def test_track_can_change_while_the_other_car_is_optimized(page):
     def held(path):
         requests = []

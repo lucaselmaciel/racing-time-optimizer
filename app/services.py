@@ -8,7 +8,7 @@ from engine.gains import Gain, lap_gains
 from engine.geometry import clamp_alphas
 from engine.wing import WingLap, wing_laps
 from app import models, schemas
-from app.track_data import track_altitude, track_grip
+from app.track_data import SURFACE_GRIP, track_altitude, track_grip
 
 _track_cache: dict[int, Track] = {}
 
@@ -49,9 +49,14 @@ def vehicle_from_row(row: models.Vehicle) -> Vehicle:
     )
 
 
-def on_track(vehicle: Vehicle, row: models.Track) -> Vehicle:
+def surroundings(row: models.Track, surface: schemas.Surface) -> tuple[float, float]:
+    """O que a pista muda no carro: a altitude (m) e quanto ela multiplica o grip, já com a chuva."""
+    return track_altitude(row.name), (track_grip(row.name) or 1.0) * SURFACE_GRIP[surface]
+
+
+def on_track(vehicle: Vehicle, row: models.Track, surface: schemas.Surface) -> Vehicle:
     """O veículo no ar e no asfalto da pista."""
-    return vehicle.on_track(track_altitude(row.name), track_grip(row.name) or 1.0)
+    return vehicle.on_track(*surroundings(row, surface))
 
 
 def compute_lap(track: Track, vehicle: Vehicle, control_points: list, n_samples: int = 600):
@@ -77,15 +82,17 @@ def compute_lap(track: Track, vehicle: Vehicle, control_points: list, n_samples:
     return raceline, result
 
 
-def compute_gains(row: models.Track, vehicle: Vehicle, control_points: list) -> list[Gain]:
+def compute_gains(
+    row: models.Track, vehicle: Vehicle, surface: schemas.Surface, control_points: list
+) -> list[Gain]:
     """O que mais melhora a volta deste veículo, neste traçado."""
-    raceline, _ = compute_lap(get_engine_track(row), on_track(vehicle, row), control_points)
-    return lap_gains(vehicle, raceline, track_altitude(row.name), track_grip(row.name) or 1.0)
+    raceline, _ = compute_lap(get_engine_track(row), on_track(vehicle, row, surface), control_points)
+    return lap_gains(vehicle, raceline, *surroundings(row, surface))
 
 
-def compute_wing_laps(row: models.Track, vehicle: Vehicle) -> list[WingLap]:
+def compute_wing_laps(row: models.Track, vehicle: Vehicle, surface: schemas.Surface) -> list[WingLap]:
     """Tempo de volta deste veículo com cada asa, da menor para a maior."""
-    return wing_laps(get_engine_track(row), vehicle, track_altitude(row.name), track_grip(row.name) or 1.0)
+    return wing_laps(get_engine_track(row), vehicle, *surroundings(row, surface))
 
 
 def lap_response(raceline: Raceline, result: LapResult) -> schemas.LapResponse:

@@ -4,6 +4,7 @@
 const state = {
   tracks: [],
   track: null,        // detalhe da pista (arrays densos)
+  surface: "dry",     // condição do asfalto: "dry", "damp" ou "wet"
   vehicles: [],
   vehicle: null,      // cópia editável dos parâmetros
   wingBase: null,     // {cl_a, cd_a} do carro antes de uma asa ideal ser aplicada
@@ -18,9 +19,10 @@ const state = {
   previousPoints: null, // pontos de antes da última otimização
   optimizedLine: null, // `lineKey` do que saiu da última otimização
   // A volta comparada: {value, lap} e mais o que a define. Um traçado traz `controlPoints` e
-  // `vehicleKey`, o veículo com que foi calculada; outro carro traz `vehicle`; a pole já vem com `lap`.
+  // `key`, o veículo e a condição da pista com que foi calculada; outro carro traz `vehicle`; a
+  // pole já vem com `lap`; o próprio carro na pista seca é só o `value`, "dry", e a `key`.
   reference: null,
-  carLaps: new Map(), // melhor volta de cada carro já comparado, por pista e parâmetros
+  carLaps: new Map(), // melhor volta de cada carro já comparado, por pista, condição dela e parâmetros
   comparison: null,   // resultado de compareLaps, refeito a cada render
   done: [],           // passos que dá para desfazer: {name, before}, ver `takeSnapshot`
   undone: [],         // passos desfeitos, para refazer
@@ -29,6 +31,10 @@ const state = {
   picked: null,       // o ponto escolhido com um toque; vale enquanto estiver em `controlPoints`
   chartHover: null,   // índice do sample sob o mouse nos gráficos
 };
+
+const SURFACES = { dry: "seca", damp: "úmida", wet: "molhada" };
+// Nos nomes sugeridos, para o traçado e o carro da chuva não substituírem os do seco.
+const rainSuffix = () => (state.surface === "dry" ? "" : ` (${SURFACES[state.surface]})`);
 
 // Rampa sequencial (azul, escuro→claro = lento→rápido) para colorir o traçado.
 const SPEED_RAMP = ["#104281", "#184f95", "#1c5cab", "#256abf", "#2a78d6",
@@ -607,7 +613,8 @@ function showSectors() {
     delta.hidden = !deltas;
     if (deltas) showDelta(delta, deltas[i]);
     pole.hidden = !official;
-    if (official) pole.textContent = `pole ${official.season}: ${formatSectorTime(official.pole[i])}`;
+    // Com chuva, o tempo da pole continua sendo o da pista seca.
+    if (official) pole.textContent = `pole ${state.surface === "dry" ? official.season : "seca"}: ${formatSectorTime(official.pole[i])}`;
   });
 }
 
@@ -629,16 +636,16 @@ function carsSummary({ v, referenceV }) {
   const speeds = (pick) => `${(pick(...v) * 3.6).toFixed(0)} km/h, contra ${(pick(...referenceV) * 3.6).toFixed(0)}`;
   const facts = `Velocidade máxima: ${speeds(Math.max)}. Na curva mais lenta: ${speeds(Math.min)}.`;
   if (state.optimizedLine === lineKey()) return facts;
-  return `${facts} ${referenceName()} usa o melhor traçado para ele: se o atual ainda não estiver otimizado, ` +
-    "otimize também, para uma comparação justa.";
+  const whose = isDryLap() ? "Na pista seca, o carro usa o melhor traçado para ela" : `${referenceName()} usa o melhor traçado para ele`;
+  return `${facts} ${whose}: se o atual ainda não estiver otimizado, otimize também, para uma comparação justa.`;
 }
 
 // O traçado atual com este carro nesta pista: qualquer mudança dá outra chave.
 const lineKey = () => carKey(state.track.id, state.vehicle) + JSON.stringify(state.controlPoints);
 
-// Identifica uma resposta por pista e parâmetros: salvar ou renomear o carro não a muda.
-function carKey(trackId, { id, name, original, base_cl_a, base_cd_a, ...params }) {
-  return JSON.stringify([trackId, params]);
+// Identifica uma resposta por pista, condição dela e parâmetros: salvar ou renomear o carro não a muda.
+function carKey(trackId, { id, name, original, base_cl_a, base_cd_a, ...params }, surface = state.surface) {
+  return JSON.stringify([trackId, surface, params]);
 }
 
 // ---------- O que mais melhora a volta ----------
@@ -665,7 +672,7 @@ async function updateGains() {
   if (state.lap) {
     try {
       gains = await postJSON("/api/gains", {
-        track_id: state.track.id, vehicle: state.vehicle, control_points: state.controlPoints,
+        track_id: state.track.id, surface: state.surface, vehicle: state.vehicle, control_points: state.controlPoints,
       });
     } catch (err) {
       setStatus(err.message, true);
@@ -698,7 +705,7 @@ function showGains(gains) {
 // ---------- Asa ideal ----------
 // As asas são contadas a partir da que o carro tinha, e não da que foi posta aqui: senão, a
 // ideal seria outra a cada clique.
-const wingRequest = () => ({ track_id: state.track.id, vehicle: { ...state.vehicle, ...state.wingBase } });
+const wingRequest = () => ({ track_id: state.track.id, surface: state.surface, vehicle: { ...state.vehicle, ...state.wingBase } });
 
 
 const fastestWing = () => state.wing.laps.reduce((a, b) => (b.lap_time < a.lap_time ? b : a));
@@ -804,24 +811,25 @@ function onWingMove(e) {
 }
 
 // ---------- Tempos nesta pista ----------
-let ranking = null; // o último cálculo da tabela: {trackId, running, failed: chave do carro → erro}
+// O último cálculo da tabela: {trackId, surface, running, failed: chave do carro → erro}.
+let ranking = null;
 
 const savedLap = (vehicle) => state.carLaps.get(carKey(state.track.id, vehicle));
 
 async function computeRanking() {
-  const { track } = state;
-  const job = { trackId: track.id, running: true, failed: new Map() };
+  const { track, surface } = state;
+  const job = { trackId: track.id, surface, running: true, failed: new Map() };
   ranking = job;
   showRanking();
-  // Um por vez, para a página continuar respondendo. Para se a pista mudar, e inclui um carro
-  // salvo no meio do caminho.
-  while (ranking === job && state.track.id === track.id) {
+  // Um por vez, para a página continuar respondendo. Para se a pista ou a condição dela mudar, e
+  // inclui um carro salvo no meio do caminho.
+  while (ranking === job && state.track.id === track.id && state.surface === surface) {
     const next = state.vehicles.find((vehicle) => !savedLap(vehicle) && !job.failed.has(carKey(track.id, vehicle)));
     if (!next) break;
     try {
       await bestLap(track, next);
     } catch (err) {
-      job.failed.set(carKey(track.id, next), err.message);
+      job.failed.set(carKey(track.id, next, surface), err.message);
     }
     showRanking();
   }
@@ -847,7 +855,7 @@ function rankingRow({ vehicle, lap }, position, leader) {
 function showRanking() {
   $("ranking").hidden = !state.track || !state.vehicle;
   if ($("ranking").hidden) return;
-  const shown = Boolean(ranking) && ranking.trackId === state.track.id;
+  const shown = Boolean(ranking) && ranking.trackId === state.track.id && ranking.surface === state.surface;
   $("ranking-result").hidden = !shown;
   $("ranking-intro").hidden = shown;
   const laps = state.vehicles.map((vehicle) => ({ vehicle, lap: savedLap(vehicle) }));
@@ -913,6 +921,7 @@ function saveScreen() {
   const screen = {
     version: SCREEN_VERSION,
     track: state.track.name,
+    surface: state.surface,
     vehicle: {
       name: savedVehicle().name, edits: vehicleEdits(), wingBase: state.wingBase,
       typed: $("vehicle-name").value, suggested: state.suggestedVehicle,
@@ -991,19 +1000,19 @@ const lapRequests = new Map(); // voltas de `bestLap` a caminho
 
 // A volta de um carro no melhor traçado para ele. A comparação e a tabela de tempos podem pedir
 // a mesma, até ao mesmo tempo: ela é calculada uma vez só.
-async function bestLap(track, vehicle) {
-  const key = carKey(track.id, vehicle);
+async function bestLap(track, vehicle, surface = state.surface) {
+  const key = carKey(track.id, vehicle, surface);
   if (state.carLaps.has(key)) return state.carLaps.get(key);
   if (!lapRequests.has(key)) {
-    lapRequests.set(key, postJSON("/api/optimize", { track_id: track.id, vehicle })
+    lapRequests.set(key, postJSON("/api/optimize", { track_id: track.id, surface, vehicle })
       .then(({ lap }) => { state.carLaps.set(key, lap); return lap; })
       .finally(() => lapRequests.delete(key)));
   }
   return lapRequests.get(key);
 }
 
-// Calcula a volta de referência que falta. A de um traçado usa o veículo atual, e é refeita
-// quando ele muda; a de outro carro usa o melhor traçado para ele.
+// Calcula a volta de referência que falta. A de um traçado e a da pista seca usam o veículo
+// atual, e são refeitas quando ele muda; a de outro carro usa o melhor traçado para ele.
 async function updateReference() {
   const ref = state.reference;
   if (!ref || ref.value === "pole" || !state.track || !state.vehicle) return;
@@ -1013,22 +1022,27 @@ async function updateReference() {
     ref.lap = await bestLap(state.track, ref.vehicle);
     return;
   }
-  const vehicleKey = JSON.stringify(state.vehicle);
-  if (ref.vehicleKey === vehicleKey) return;
-  ref.lap = await postJSON("/api/laptime", {
+  const key = carKey(state.track.id, state.vehicle);
+  if (ref.key === key) return;
+  ref.lap = ref.value === "dry" ? await bestLap(state.track, state.vehicle, "dry") : await postJSON("/api/laptime", {
     track_id: state.track.id,
+    surface: state.surface,
     vehicle: state.vehicle,
     control_points: ref.controlPoints,
   });
-  ref.vehicleKey = vehicleKey;
+  ref.key = key;
 }
 
-// `value`: "" (sem comparação), "pole" (volta real), "previous" (linha antes de otimizar), "car-"
-// e o id de um veículo, ou o id de um traçado.
+// `value`: "" (sem comparação), "pole" (volta real), "dry" (o mesmo carro na pista seca), "previous"
+// (linha antes de otimizar), "car-" e o id de um veículo, ou o id de um traçado.
 function selectReference(value) {
   if (value === "pole") {
     const lap = state.track.pole_lap;
     state.reference = lap && { value, lap };
+    return;
+  }
+  if (value === "dry") {
+    state.reference = state.surface === "dry" ? null : { value, lap: null, key: null };
     return;
   }
   if (value.startsWith("car-")) {
@@ -1045,7 +1059,7 @@ function selectReference(value) {
     const saved = state.trajectories.find((t) => String(t.id) === value);
     controlPoints = saved ? saved.control_points : null;
   }
-  state.reference = controlPoints ? { value, controlPoints, lap: null, vehicleKey: null } : null;
+  state.reference = controlPoints ? { value, controlPoints, lap: null, key: null } : null;
 }
 
 function optionGroup(label, options) {
@@ -1067,6 +1081,7 @@ function fillReferenceOptions() {
     sel.add(new Option(`pole de ${official.season} — baixe com "make poles"`, "pole"));
     sel.options[1].disabled = true;
   }
+  if (state.surface !== "dry") sel.add(new Option("este carro na pista seca", "dry"));
   if (state.previousPoints) sel.add(new Option("linha antes de otimizar", "previous"));
   sel.append(
     optionGroup("Traçados salvos, com o veículo atual", state.trajectories.map((t) => [t.name, t.id])),
@@ -1078,9 +1093,11 @@ function fillReferenceOptions() {
 }
 
 const isPole = () => Boolean(state.reference) && state.reference.value === "pole";
+const isDryLap = () => Boolean(state.reference) && state.reference.value === "dry";
 
 function referenceName() {
-  if (isPole()) return `pole de ${state.reference.lap.season}`;
+  if (isPole()) return `pole de ${state.reference.lap.season}${state.surface === "dry" ? "" : " (seca)"}`;
+  if (isDryLap()) return "pista seca";
   const vehicle = state.reference && state.reference.vehicle;
   if (!vehicle) return "referência";
   // O próprio carro, comparado com as mudanças que estão no painel.
@@ -1108,19 +1125,20 @@ async function recompute() {
 async function computeLap() {
   computing = true;
   let failed = false;
-  const { track } = state;
+  const { track, surface } = state;
   try {
     const t0 = performance.now();
     const [lap] = await Promise.all([
       postJSON("/api/laptime", {
         track_id: track.id,
+        surface,
         vehicle: state.vehicle,
         control_points: state.controlPoints,
       }),
       updateReference(),
     ]);
-    // Se a pista mudou enquanto isso, a volta é da anterior.
-    if (state.track === track) state.lap = lap;
+    // Se a pista ou a condição dela mudou enquanto isso, a volta é da anterior.
+    if (state.track === track && state.surface === surface) state.lap = lap;
     setStatus(`recalculado em ${(performance.now() - t0).toFixed(0)} ms`);
   } catch (err) {
     failed = true;
@@ -1179,7 +1197,7 @@ function render() {
   $("delta-block").hidden = $("legend-reference").hidden = !cmp;
   $("legend-grip").hidden = Boolean(cmp);
   $("legend-current").textContent = cmp ? "atual" : "velocidade";
-  $("delta-summary").textContent = !cmp ? "" : state.reference.vehicle ? carsSummary(cmp) : comparisonSummary();
+  $("delta-summary").textContent = !cmp ? "" : state.reference.vehicle || isDryLap() ? carsSummary(cmp) : comparisonSummary();
   $("lap-delta").textContent = cmp ? `${formatDelta(state.lap.lap_time - referenceLap.lap_time, 2)} s vs ${referenceName()}` : "";
   document.querySelectorAll(".reference-name").forEach((element) => { element.textContent = referenceName(); });
   drawTrack();
@@ -1197,8 +1215,7 @@ function render() {
   $("stat-points").textContent = String(state.controlPoints.length);
   $("stat-altitude").textContent = state.track ? `${state.track.altitude.toFixed(0)} m` : "—";
   $("stat-air").textContent = state.track ? `${formatDelta(100 * (state.track.air_ratio - 1), 0)}%` : "—";
-  const grip = state.track && state.track.grip;
-  $("stat-grip").textContent = !state.track ? "—" : grip === null ? "não medida" : `${formatDelta(100 * (grip - 1), 0)}%`;
+  showGrip();
   // Renomear e excluir só valem para um traçado salvo.
   $("rename-trajectory").disabled = $("delete-trajectory").disabled = state.trajectoryId === null;
   if (state.lap) {
@@ -1291,6 +1308,7 @@ function startDriveView() {
 function updateDriveView() {
   if (!driveView || !state.track) return;
   driveView.setTrack(state.track);
+  driveView.setWetness({ dry: 0, damp: 0.5, wet: 1 }[state.surface]);
   if (state.vehicle) driveView.setVehicle(state.vehicle);
   driveView.setLap(state.lap);
   driveView.setReference(state.comparison ? state.reference.lap : null, isPole() ? POLE_CAR : (state.reference && state.reference.vehicle) || state.vehicle);
@@ -1299,6 +1317,16 @@ function updateDriveView() {
   updateDriveControls();
   // Mesmo pausado: a seta precisa acompanhar o zoom do mapa.
   driveView.requestFrame();
+}
+
+// A aderência da pista e, com chuva, quanto a água tira dela.
+function showGrip() {
+  const { track, surface } = state;
+  if (!track) return;
+  const change = (grip) => `${formatDelta(100 * (grip - 1), 0)}%`, left = track.surface_grip[surface];
+  $("stat-grip").textContent = track.grip === null && surface === "dry" ? "não medida" : change((track.grip || 1) * left);
+  $("surface-note").hidden = surface === "dry";
+  $("surface-note").textContent = `${change(left)} de grip, medido em voltas de F1 com esse pneu. Para os outros carros, é uma suposição.`;
 }
 
 function updateDriveControls() {
@@ -1351,8 +1379,8 @@ function showCar(pose, ghost) {
 // `restore`: põe na tela o que havia nesta pista, em vez do primeiro traçado dela.
 async function loadTrack(trackId, restore = null) {
   screenIsReady = false;
-  // A pole e um carro valem em qualquer pista; um traçado, só na dele.
-  const kept = isPole() || (state.reference && state.reference.vehicle) ? state.reference.value : null;
+  // A pole, um carro e a pista seca valem em qualquer pista; um traçado, só na dele.
+  const kept = isPole() || isDryLap() || (state.reference && state.reference.vehicle) ? state.reference.value : null;
   state.track = await api(`/api/tracks/${trackId}`);
   // A volta da pista anterior não vale nesta, nem a análise dela.
   state.lap = null;
@@ -1391,6 +1419,11 @@ async function loadTrajectories() {
 
 const firstVehicle = () => state.vehicles.find((vehicle) => vehicle.original) || state.vehicles[0];
 
+function pickSurface(surface) {
+  const known = [...$("surface-select").options].some((option) => option.value === surface);
+  state.surface = $("surface-select").value = known ? surface : "dry";
+}
+
 async function init() {
   try {
     [state.tracks, state.vehicles] = await Promise.all([api("/api/tracks"), api("/api/vehicles")]);
@@ -1404,6 +1437,7 @@ async function init() {
       const remembered = screen && state.tracks.find((track) => track.name === screen.track);
       const { id } = remembered || state.tracks[0];
       trackSel.value = String(id);
+      if (remembered) pickSurface(screen.surface);
       await loadTrack(id, remembered && (() => tryToRestore(() => restoreLine(screen))));
       // A câmera do fantasma só existe depois que ele entra na pista.
       await computation;
@@ -1750,6 +1784,17 @@ $("drive-camera").addEventListener("click", () => { driveView.nextCamera(); upda
 // ---------- Eventos: sidebar ----------
 $("track-select").addEventListener("change", (e) => loadTrack(parseInt(e.target.value)).then(render));
 
+$("surface-select").addEventListener("change", async (e) => {
+  pickSurface(e.target.value);
+  if (!state.track) return;
+  // A opção "na pista seca" só existe com chuva, e a volta de outro carro é a desta condição.
+  fillReferenceOptions();
+  await recompute();
+  if (state.lap && state.optimizedLine !== lineKey()) {
+    setStatus(`pista ${SURFACES[state.surface]}: o melhor traçado é outro, otimize de novo`);
+  }
+});
+
 $("vehicle-select").addEventListener("change", (e) => {
   const v = state.vehicles.find((v) => v.id === parseInt(e.target.value));
   if (v) {
@@ -1815,10 +1860,17 @@ async function optimizeLine(done, against, remembered = false) {
   setStatus("otimizando traçado para este veículo…");
   try {
     const before = state.lap ? { controlPoints: state.controlPoints, lapTime: state.lap.lap_time } : null;
+    const key = carKey(state.track.id, state.vehicle);
     const res = await postJSON("/api/optimize", {
       track_id: state.track.id,
+      surface: state.surface,
       vehicle: state.vehicle,
     });
+    // Um traçado calculado para outra pista, outro carro ou outra condição não vale para o que está na tela.
+    if (key !== carKey(state.track.id, state.vehicle)) {
+      setStatus("a pista ou o carro mudou durante a otimização: otimize de novo", true);
+      return;
+    }
     if (!remembered) remember("otimizar traçado", takeSnapshot({ line: true }));
     if (before) {
       // Compara com a linha de antes, a não ser que já haja um traçado salvo escolhido.
@@ -1829,7 +1881,7 @@ async function optimizeLine(done, against, remembered = false) {
     state.controlPoints = res.control_points.map((cp) => ({ ...cp }));
     state.lap = res.lap;
     state.optimizedLine = lineKey();
-    startNewTrajectory(`${state.track.name} — ${state.vehicle.name}`);
+    startNewTrajectory(`${state.track.name} — ${state.vehicle.name}${rainSuffix()}`);
     await updateReference();
     if (before) {
       setStatus(`${done}: ${formatLapTime(res.lap.lap_time)} (${formatDelta(res.lap.lap_time - before.lapTime, 2)} s vs ${against})`);
@@ -1857,7 +1909,7 @@ $("use-wing").addEventListener("click", () => {
   // Um original com a asa desta pista é outro carro: já sugere o nome, se nenhum foi digitado.
   const input = $("vehicle-name");
   if (state.vehicle.original && [state.suggestedVehicle, ""].includes(input.value.trim())) {
-    input.value = state.suggestedVehicle = `${state.vehicle.name} — ${state.track.name}`;
+    input.value = state.suggestedVehicle = `${state.vehicle.name} — ${state.track.name}${rainSuffix()}`;
   }
   optimizeLine("asa ideal no carro", "asa e linha anteriores", true);
 });
