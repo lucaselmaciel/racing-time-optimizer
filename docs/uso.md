@@ -1,6 +1,7 @@
 # Guia de uso
 
-Tudo o que a página faz, por assunto. Para instalar e dar os primeiros passos, veja o [README](../README.md).
+Tudo o que a página faz, por assunto. Para instalar e dar os primeiros passos, veja o [README](../README.md). As pistas das
+imagens usam dados de [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL), pela TUM.
 
 - [Traçado](#traçado): pontos, otimizar, desfazer e salvar
 - [Veículo](#veículo): editar e salvar o seu carro

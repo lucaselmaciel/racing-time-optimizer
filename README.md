@@ -103,9 +103,9 @@ vem de 16 voltas de F1 com pneu de chuva. Os outros veículos têm parâmetros a
 ## Pistas e veículos
 
 O seed cadastra os **25 circuitos** do [TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database)
-(Silverstone, Spa, Monza, Suzuka, Interlagos/Sao Paulo, Austin, etc., com a linha central medida por GPS e as larguras) e
-**13 veículos**: Fórmula 1 2025, Fórmula genérica, IndyCar, LMP/Hypercar, Fórmula E, Fórmula 4, GT, Stock Car Brasil, TCR,
-MotoGP, kart e dois carros de rua.
+(Silverstone, Spa, Monza, Suzuka, Interlagos/Sao Paulo, Austin, etc., com a linha central do OpenStreetMap e as larguras
+medidas em imagens de satélite) e **13 veículos**: Fórmula 1 2025, Fórmula genérica, IndyCar, LMP/Hypercar, Fórmula E,
+Fórmula 4, GT, Stock Car Brasil, TCR, MotoGP, kart e dois carros de rua.
 
 Para adicionar outra pista, coloque um CSV no formato TUM (`x_m, y_m, w_tr_right_m, w_tr_left_m`) em `data/tracks/`, a
 altitude dela em `data/track_altitudes.json` (sem isso, vale o nível do mar) e rode `python -m app.seed` de novo: as
@@ -148,3 +148,17 @@ antigo até a versão atual: ao criar uma coluna em `app/models.py`, acrescente 
 
 O GitHub roda tudo isso a cada PR e a cada merge na `main`, no Python 3.12 e no 3.14
 ([.github/workflows/tests.yml](.github/workflows/tests.yml)).
+
+## Licença
+
+O código e a documentação têm a [licença MIT](LICENSE): você pode usar, mudar e distribuir, mantendo o aviso de autoria.
+
+Os dados têm as licenças de quem os fez, com os avisos completos em [data/README.md](data/README.md):
+
+- **Pistas:** [TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database) (LGPL-3.0), com a linha central de
+  [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). O crédito vale também para as pistas que
+  aparecem nas imagens da documentação.
+- **Altitudes:** Copernicus DEM, pela [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
+- **Medidas da Fórmula 1:** feitas com dados da [OpenF1](https://openf1.org) (CC BY-NC-SA 4.0), **só para uso não comercial**.
+
+O projeto não tem ligação com a Fórmula 1, a FIA nem com as outras categorias e circuitos citados.

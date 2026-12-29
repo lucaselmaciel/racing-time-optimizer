@@ -1,4 +1,4 @@
-"""Compara o modelo com as voltas da pole e gera docs/telemetria/resultados.md e os gráficos.
+"""Compara o modelo com as voltas da pole e gera docs/telemetria/resultados.md e o gráfico.
 
 Uso: python -m validation.report   (baixa o que faltar na primeira vez)
 """
@@ -11,7 +11,7 @@ import numpy as np
 from app.seed import VEHICLES
 from engine import Vehicle
 from validation.calibrate import NAME, cornering_grip
-from validation.charts import corner_chart, speed_chart
+from validation.charts import corner_chart
 from validation.comparison import ModelLap, RealLap, all_real_laps, longitudinal_samples, model_lap
 from validation.markdown import number, percent, table
 from validation.openf1 import ROOT, SEASON, download_missing
@@ -19,7 +19,6 @@ from validation.openf1 import ROOT, SEASON, download_missing
 OUTPUT_DIR = ROOT / "docs" / "telemetria"
 GENERIC = Vehicle(**VEHICLES[0])
 CALIBRATED = Vehicle(**next(v for v in VEHICLES if v["name"] == NAME))
-TRACE_TRACK = "suzuka"
 CORNER_CLASSES = ((0, 100, "Lentas"), (100, 150, "Médias"), (150, 200, "Rápidas"), (200, 400, "Muito rápidas"))
 
 
@@ -138,8 +137,6 @@ Mediana de cada grupo. O grip real é estimado pela velocidade mínima, supondo 
 
 ![Velocidade mínima em cada curva, real e modelo](curvas.svg)
 
-![Velocidade ao longo da volta em {TRACE_TRACK.title()}, real e modelo](velocidade.svg)
-
 ## Freada e aceleração
 
 {_limits_table(used)}
@@ -163,7 +160,6 @@ def main() -> None:
             dict(zip(names, pool.map(model_lap, names, [vehicle] * len(names)))) for vehicle in (GENERIC, CALIBRATED)
         )
 
-    trace = next(real for real in used if real.name == TRACE_TRACK)
     speed, before, after = (
         3.6 * np.concatenate(parts) for parts in (
             [real.corner_speed for real in used],
@@ -174,9 +170,6 @@ def main() -> None:
     files = {
         "resultados.md": build_report(laps, generic, calibrated),
         "curvas.svg": corner_chart(speed, {GENERIC.name: before, CALIBRATED.name: after}),
-        "velocidade.svg": speed_chart(
-            trace.on_track.station, trace.on_track.speed * 3.6, calibrated[trace.name].speed * 3.6, trace.title, CALIBRATED.name
-        ),
     }
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     for name, text in files.items():

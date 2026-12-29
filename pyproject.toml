@@ -3,6 +3,8 @@ name = "trajectory-optimizer"
 version = "0.1.0"
 description = "Racing line optimizer — cálculo interativo de traçado e tempo de volta"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",

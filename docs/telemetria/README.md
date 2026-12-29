@@ -71,8 +71,9 @@ oferecê-la em "Comparar com".
 - **A linha é aproximada.** A posição lateral medida se afasta de 2 a 4 m da linha ideal do modelo, às vezes sempre para o
   mesmo lado, numa pista de uns 12 m de largura. Ela é suavizada em trechos de 90 m e mantida dentro da pista. Não serve
   para estudar por onde o piloto passou.
-- **As voltas ficam fora do Git.** A OpenF1 libera os dados para uso pessoal e não comercial, mas não é dona deles e não
-  dá permissão explícita para republicá-los.
+- **As voltas ficam fora do Git, e também dos gráficos daqui.** A OpenF1 libera os dados para uso não comercial, mas não é
+  dona deles e não dá permissão explícita para republicá-los. Só entram no repositório medidas tiradas deles, também para uso
+  não comercial ([data/README.md](../../data/README.md)).
 
 ## Aderência de cada pista
 
@@ -167,8 +168,8 @@ uma parada. A ideia era prever a estratégia. Os quatro critérios foram fixados
 - O modelo supõe pista plana. Subidas e inclinação lateral não entram, e Spa, por exemplo, tem cerca de 100 m de
   desnível. O efeito disso no tempo não foi medido diretamente.
 - A altitude vem do modelo de relevo [Copernicus](https://doi.org/10.5270/ESA-c5d3d65), pela API da
-  [Open-Meteo](https://open-meteo.com/en/docs/elevation-api), com um valor por pista. Só a pressão muda com ela: a
-  temperatura é a mesma em toda pista.
+  [Open-Meteo](https://open-meteo.com/en/docs/elevation-api), com um valor por pista (avisos em
+  [data/README.md](../../data/README.md)). Só a pressão muda com ela: a temperatura é a mesma em toda pista.
 - A potência não cai com a altitude. Isso vale para motores turbo, como o da F1; um motor aspirado perderia força.
 - As divisas dos setores têm erro de uns 10 m, o que desloca cerca de 0,15 s de um setor para o vizinho.
 - **O modelo não tem DRS.** Com a asa fechada, a pole para de ganhar velocidade antes dele: em Spa, perto de 315 km/h
