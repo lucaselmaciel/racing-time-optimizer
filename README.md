@@ -55,7 +55,7 @@ docker compose up -d --wait                            # banco
 python -m venv .venv                                   # ambiente
 .\.venv\Scripts\pip install -e ".[dev]"
 .\.venv\Scripts\python -m app.seed                     # tabelas + migrações + dados
-.\.venv\Scripts\python -m uvicorn app.main:app --port 8000
+.\.venv\Scripts\python -m app.server                   # servidor
 ```
 
 Abra <http://localhost:8000>. Outros alvos: `make test`, `make seed`, `make db-down`, `make help`.
@@ -64,6 +64,9 @@ Depois de atualizar o projeto, rode `make dev` de novo: ele também atualiza o b
 
 Configuração via `.env` (copie de `.env.example`):
 
+- `PORT`: porta da página. Padrão: `8000`. Se outro projeto já a usar, escolha outra, como `PORT=8001`, e abra
+  <http://localhost:8001>. Os traçados e veículos salvos continuam lá, mas a página não lembra o que estava na tela com a
+  porta antiga. Para trocar só uma vez: `make dev PORT=8001`.
 - `DB_PORT`: porta do Postgres na sua máquina, usada pelo Docker Compose e pela aplicação. Padrão: `5432`. Se ela já
   estiver em uso por outro projeto, use por exemplo `DB_PORT=5433`.
 - `DATABASE_URL`: opcional, para usar um banco fora do Docker Compose. Preenchida, ela ignora a `DB_PORT`.

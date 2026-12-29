@@ -7,7 +7,8 @@ import socket
 
 import uvicorn
 
-PORT = 8000
+from app.config import settings
+from app.server import check_port
 
 
 def lan_address() -> str | None:
@@ -25,9 +26,10 @@ def main() -> None:
     address = lan_address()
     if address is None:
         raise SystemExit("Este computador está sem rede.")
-    print(f"No tablet ou no celular, na mesma rede, abra: http://{address}:{PORT}")
+    check_port()
+    print(f"No tablet ou no celular, na mesma rede, abra: http://{address}:{settings.port}")
     print("Quem estiver nela pode ver, mudar e excluir o que está salvo. Ctrl+C fecha.")
-    uvicorn.run("app.main:app", host="0.0.0.0", port=PORT)
+    uvicorn.run("app.main:app", host="0.0.0.0", port=settings.port)
 
 
 if __name__ == "__main__":

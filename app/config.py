@@ -1,8 +1,10 @@
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
+    # Onde a página abre: http://localhost:8000.
+    port: int = Field(8000, ge=1, le=65535)
     # A mesma DB_PORT é lida pelo docker-compose.yml.
     db_port: int = 5432
     # Se vier preenchida, vale por inteiro e a DB_PORT é ignorada.
