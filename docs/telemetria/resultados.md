@@ -57,8 +57,6 @@ Mediana de cada grupo. O grip real é estimado pela velocidade mínima, supondo 
 
 ![Velocidade mínima em cada curva, real e modelo](curvas.svg)
 
-![Velocidade ao longo da volta em Suzuka, real e modelo](velocidade.svg)
-
 ## Freada e aceleração
 
 | Velocidade (km/h) | Freada real | Alto grip | F1 2025 | Aceleração real | Alto grip | F1 2025 |

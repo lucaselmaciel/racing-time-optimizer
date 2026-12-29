@@ -1221,17 +1221,21 @@ def test_fits_the_screen_of_phones_and_tablets(page):
 
 
 @on_device(390, 844)
-def test_map_buttons_never_cover_the_track(page):
+def test_map_buttons_and_credit_never_cover_the_track(page):
+    credit = page.get_by_role("link", name="© OpenStreetMap")
+    expect(credit).to_have_attribute("href", "https://www.openstreetmap.org/copyright")
     for width, height in ((390, 844), (1280, 800)):
         page.set_viewport_size(dict(width=width, height=height))
         page.wait_for_function("view.width === trackCanvas.clientWidth")
         for track in ("Monza", "Norisring", "Spa"):
             choose(page, "#track-select", track)
             covered = page.evaluate("""() => {
-                const buttons = document.querySelector(".zoom-controls").getBoundingClientRect(), map = trackCanvas.getBoundingClientRect();
+                const map = trackCanvas.getBoundingClientRect();
+                const boxes = [...document.querySelectorAll(".zoom-controls, .map-credit")].map((element) => element.getBoundingClientRect());
                 return state.track.x.filter((x, i) => {
                     const [px, py] = toScreen(x, state.track.y[i]);
-                    return px + map.left > buttons.left && px + map.left < buttons.right && py + map.top > buttons.top && py + map.top < buttons.bottom;
+                    return boxes.some((box) => px + map.left > box.left && px + map.left < box.right && py + map.top > box.top && py + map.top < box.bottom);
                 }).length;
             }""")
             assert covered == 0, (track, width)
+        expect(credit).to_be_visible()

@@ -1,10 +1,9 @@
-"""Gráficos do relatório em SVG, sem dependência de biblioteca de gráficos."""
+"""Gráfico do relatório em SVG, sem dependência de biblioteca de gráficos."""
 from __future__ import annotations
 
 import numpy as np
 
-# Cada veículo mantém a sua cor nos dois gráficos; a volta real é neutra.
-_REAL, _CALIBRATED, _GENERIC = "#666666", "#257de0", "#f47230"
+_CALIBRATED, _GENERIC = "#257de0", "#f47230"
 _TEXT, _MUTED, _GRID, _SURFACE = "#191919", "#666666", "#e6e6e6", "#ffffff"
 
 
@@ -58,29 +57,3 @@ def corner_chart(real: np.ndarray, models: dict[str, np.ndarray]) -> str:
     middle = (y(low) + y(high)) / 2
     body.append(_text(16, middle, "Velocidade mínima do modelo (km/h)", "middle", extra=f'transform="rotate(-90 16 {middle:.1f})"'))
     return _svg(width, height, "Velocidade mínima em cada curva: real e modelo", body)
-
-
-def speed_chart(station: np.ndarray, real: np.ndarray, model: np.ndarray, track: str, vehicle: str) -> str:
-    """Velocidade real e do modelo ao longo da volta, em km/h."""
-    width, height, left, right, top, bottom = 900, 340, 48, 20, 64, 44
-    length = station[-1] + station[1]
-
-    def x(value):
-        return left + value / length * (width - left - right)
-
-    def y(value):
-        return height - bottom - value / 350.0 * (height - top - bottom)
-
-    body = []
-    for tick in range(0, 351, 50):
-        body.append(f'<path d="M{left} {y(tick):.1f}H{width - right}" stroke="{_GRID}"/>')
-        body.append(_text(left - 8, y(tick) + 4, str(tick), "end"))
-    for km in range(int(length // 1000) + 1):
-        body.append(_text(x(1000 * km), height - bottom + 18, str(km), "middle"))
-    for values, color in ((real, _REAL), (model, _CALIBRATED)):
-        points = " ".join(f"{x(s):.1f},{y(v):.1f}" for s, v in zip(station[::2], values[::2]))
-        body.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2" stroke-linejoin="round"/>')
-    body += _legend([(_REAL, "Pole real"), (_CALIBRATED, vehicle)], 44)
-    body.append(_text(width - right, 48, "km/h", "end"))
-    body.append(_text((left + width - right) / 2, height - 8, "Posição na pista (km)", "middle"))
-    return _svg(width, height, f"Velocidade ao longo da volta em {track}", body)
