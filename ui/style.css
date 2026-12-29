@@ -367,10 +367,15 @@ legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
 @media (max-width: 600px) {
   #lap-label { display: none; }
   h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* O tempo e a comparação vêm antes do nome do app, que cede o lugar. */
+  .hero { flex-shrink: 0; max-width: calc(100% - 12px); }
   #lap-delta { text-align: right; }
   .zoom-controls { left: 10px; right: auto; flex-direction: row; }
   .zoom-controls .group-start { margin: 0 0 0 8px; }
   .ranking th, .ranking td { padding-left: 4px; padding-right: 4px; }
+  /* Com letras largas, o nome do carro cede para a tabela caber. */
+  .ranking td:nth-child(2) { overflow-wrap: anywhere; }
+  .ranking small { white-space: normal; }
 }
 
 /* ---------- Toque ---------- */

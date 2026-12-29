@@ -1083,6 +1083,8 @@ def test_fits_the_screen_of_phones_and_tablets(page):
     choose(page, "#reference-select", "Protótipo LMP")
     page.locator("#compute-ranking").click()
     page.wait_for_function("$('compute-ranking').hidden", timeout=60_000)
+    # Cada sistema tem a sua letra. Com uma larga, cabe com as outras também.
+    page.add_style_tag(content="body { font-family: Verdana, 'DejaVu Sans', sans-serif; }")
     for width in (340, 390, 800, 1024, 1280):
         page.set_viewport_size(dict(width=width, height=900))
         page.wait_for_function("view.width === trackCanvas.clientWidth")
@@ -1094,6 +1096,8 @@ def test_fits_the_screen_of_phones_and_tablets(page):
         }""")
         assert layout["over"] == [] and layout["page"] <= width, width
         if width <= 900:
+            # O cabeçalho fica sempre à vista: não pode cobrir o mapa.
+            assert page.locator("header").bounding_box()["height"] < 80
             assert layout["map"] > 0.9 * width
             assert layout["tops"] == sorted(layout["tops"])
         else:
