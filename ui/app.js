@@ -26,6 +26,7 @@ const state = {
   undone: [],         // passos desfeitos, para refazer
   drag: null,         // índice do ponto arrastado
   hoverPoint: null,   // índice do ponto sob o mouse
+  picked: null,       // o ponto escolhido com um toque; vale enquanto estiver em `controlPoints`
   chartHover: null,   // índice do sample sob o mouse nos gráficos
 };
 
@@ -108,23 +109,31 @@ function fitView() {
     minX = Math.min(minX, t.x[i] - w); maxX = Math.max(maxX, t.x[i] + w);
     minY = Math.min(minY, t.y[i] - w); maxY = Math.max(maxY, t.y[i] + w);
   }
-  const pad = 20;
-  const scale = Math.min((rect.width - 2 * pad) / (maxX - minX), (rect.height - 2 * pad) / (maxY - minY));
+  // Os botões ficam à direita ou, no celular, em cima: a pista não pode passar por baixo deles.
+  const pad = 20, controls = document.querySelector(".zoom-controls");
+  const inRow = controls.offsetWidth > controls.offsetHeight;
+  const top = inRow ? pad + controls.offsetHeight : pad, right = inRow ? pad : pad + controls.offsetWidth;
+  const width = rect.width - pad - right, height = rect.height - top - pad;
+  const scale = Math.min(width / (maxX - minX), height / (maxY - minY));
   view = {
     scale,
     fitScale: scale,
-    ox: pad + (rect.width - 2 * pad - scale * (maxX - minX)) / 2 - scale * minX,
+    width: trackCanvas.clientWidth, // o tamanho do mapa que foi enquadrado
+    height: trackCanvas.clientHeight,
+    ox: pad + (width - scale * (maxX - minX)) / 2 - scale * minX,
     // eixo y invertido (tela cresce para baixo)
-    oy: rect.height - pad - (rect.height - 2 * pad - scale * (maxY - minY)) / 2 + scale * minY,
+    oy: rect.height - pad - (height - scale * (maxY - minY)) / 2 + scale * minY,
   };
 }
 
 const toScreen = (x, y) => [view.ox + view.scale * x, view.oy - view.scale * y];
 const toWorld = (sx, sy) => [(sx - view.ox) / view.scale, (view.oy - sy) / view.scale];
 
+const clampScale = (scale) => Math.min(Math.max(scale, view.fitScale * 0.5), view.fitScale * 200);
+
 // Zoom mantendo o ponto sob o cursor (sx, sy) fixo na tela.
 function zoomAt(sx, sy, factor) {
-  const newScale = Math.min(Math.max(view.scale * factor, view.fitScale * 0.5), view.fitScale * 200);
+  const newScale = clampScale(view.scale * factor);
   const [wx, wy] = toWorld(sx, sy);
   view.scale = newScale;
   view.ox = sx - newScale * wx;
@@ -173,13 +182,15 @@ function nearestOnTrack(wx, wy) {
   return { s: t.s[best], alpha, dist: Math.sqrt(bestD) };
 }
 
-function hitControlPoint(sx, sy) {
+// O ponto de controle mais próximo, a menos de `reach` px.
+function hitControlPoint(sx, sy, reach = 10) {
+  let best = null, bestD = reach ** 2;
   for (let i = 0; i < state.controlPoints.length; i++) {
-    const [x, y] = controlPointXY(state.controlPoints[i]);
-    const [px, py] = toScreen(x, y);
-    if ((px - sx) ** 2 + (py - sy) ** 2 < 10 ** 2) return i;
+    const [px, py] = toScreen(...controlPointXY(state.controlPoints[i]));
+    const d = (px - sx) ** 2 + (py - sy) ** 2;
+    if (d < bestD) { bestD = d; best = i; }
   }
-  return null;
+  return best;
 }
 
 // ---------- Desfazer e refazer ----------
@@ -365,13 +376,13 @@ function drawTrack() {
   state.controlPoints.forEach((cp, i) => {
     const [x, y] = controlPointXY(cp);
     const [px, py] = toScreen(x, y);
-    const active = i === state.drag || i === state.hoverPoint;
+    const active = i === state.drag || i === state.hoverPoint, picked = cp === state.picked;
     ctx.beginPath();
-    ctx.arc(px, py, active ? 7 : 5, 0, 2 * Math.PI);
-    ctx.fillStyle = active ? "#ffffff" : "#e8e8e6";
+    ctx.arc(px, py, picked ? 9 : active ? 7 : 5, 0, 2 * Math.PI);
+    ctx.fillStyle = picked ? COLOR_V : active ? "#ffffff" : "#e8e8e6";
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = COLOR_V;
+    ctx.strokeStyle = picked ? "#ffffff" : COLOR_V;
     ctx.stroke();
   });
 
@@ -1172,6 +1183,8 @@ function render() {
   $("lap-delta").textContent = cmp ? `${formatDelta(state.lap.lap_time - referenceLap.lap_time, 2)} s vs ${referenceName()}` : "";
   document.querySelectorAll(".reference-name").forEach((element) => { element.textContent = referenceName(); });
   drawTrack();
+  $("picked-point").hidden = pickedIndex() < 0;
+  $("touch-hint").hidden = pickedIndex() >= 0;
   showHistory();
   showUnsaved();
   saveScreenSoon();
@@ -1406,41 +1419,92 @@ async function init() {
 
 // ---------- Eventos: canvas da pista ----------
 let dragThrottle = 0;
-let dragStart = null; // {name, before}: o passo que o arraste vai virar, se mudar alguma coisa
+// O passo que o arraste vai virar, se mudar alguma coisa: {name, before}. `grab` é a distância do
+// dedo ao centro do ponto, para ele não pular para baixo do dedo.
+let dragStart = null;
 
-trackCanvas.addEventListener("mousedown", (e) => {
-  if (!state.track) return;
+function mapPosition(e) {
   const rect = trackCanvas.getBoundingClientRect();
-  const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+  return [e.clientX - rect.left, e.clientY - rect.top];
+}
+
+// Cria um ponto se o lugar for razoavelmente perto da pista: três larguras dela ou `reach` px.
+function addPoint(sx, sy, reach = 0) {
+  const near = nearestOnTrack(...toWorld(sx, sy));
+  const widest = Math.max(...state.track.w_left, ...state.track.w_right);
+  if (near.dist >= Math.max(3 * widest, reach / view.scale)) return false;
+  state.controlPoints.push({ s: near.s, alpha: near.alpha });
+  return true;
+}
+
+function removePoint(index) {
+  remember("remover ponto", takeSnapshot());
+  state.controlPoints.splice(index, 1);
+  recompute();
+}
+
+function startDrag(index, name, before, grab = [0, 0]) {
+  dragStart = { name, before, grab };
+  state.drag = index;
+}
+
+function moveDrag(sx, sy) {
+  const { grab } = dragStart, near = nearestOnTrack(...toWorld(sx + grab[0], sy + grab[1]));
+  const point = { s: near.s, alpha: near.alpha };
+  if (state.picked === state.controlPoints[state.drag]) state.picked = point;
+  state.controlPoints[state.drag] = point;
+  render();
+  const now = performance.now();
+  if (now - dragThrottle > 50) {
+    dragThrottle = now;
+    recompute();
+  }
+}
+
+const dragChanged = () => state.controlPoints.some((point, i) => point !== dragStart.before.points[i]);
+
+function endDrag() {
+  state.drag = null;
+  if (dragChanged()) remember(dragStart.name, dragStart.before);
+  recompute();
+}
+
+// Larga o ponto onde ele estava antes do arraste.
+function cancelDrag() {
+  const { points } = dragStart.before, changed = dragChanged();
+  if (state.picked === state.controlPoints[state.drag]) state.picked = points[state.drag];
+  state.controlPoints = [...points];
+  state.drag = null;
+  if (changed) recompute();
+}
+
+// O dedo e a caneta usam os gestos mais abaixo.
+trackCanvas.addEventListener("pointerdown", (e) => {
+  if (!state.track) return;
+  const [sx, sy] = mapPosition(e);
+  if (e.pointerType !== "mouse") { touchDown(e.pointerId, sx, sy); return; }
   // Botão direito ou do meio: pan da visualização.
   if (e.button === 1 || e.button === 2) {
     pan = { startX: sx, startY: sy, ox: view.ox, oy: view.oy };
     trackCanvas.style.cursor = "grabbing";
-    e.preventDefault();
     return;
   }
   if (e.button !== 0) return;
-  const hit = hitControlPoint(sx, sy);
-  dragStart = { name: hit !== null ? "mover ponto" : "criar ponto", before: takeSnapshot() };
+  state.picked = null;
+  const before = takeSnapshot(), hit = hitControlPoint(sx, sy);
   if (hit !== null) {
-    state.drag = hit;
-  } else {
-    const [wx, wy] = toWorld(sx, sy);
-    const near = nearestOnTrack(wx, wy);
-    // Só cria ponto se o clique foi razoavelmente perto da pista.
-    if (near.dist < Math.max(...state.track.w_left, ...state.track.w_right) * 3) {
-      state.controlPoints.push({ s: near.s, alpha: near.alpha });
-      state.drag = state.controlPoints.length - 1;
-      recompute();
-    }
+    startDrag(hit, "mover ponto", before);
+  } else if (addPoint(sx, sy)) {
+    startDrag(state.controlPoints.length - 1, "criar ponto", before);
+    recompute();
   }
   render();
 });
 
-trackCanvas.addEventListener("mousemove", (e) => {
+trackCanvas.addEventListener("pointermove", (e) => {
   if (!state.track) return;
-  const rect = trackCanvas.getBoundingClientRect();
-  const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+  const [sx, sy] = mapPosition(e);
+  if (e.pointerType !== "mouse") { touchMove(e.pointerId, sx, sy); return; }
   if (pan !== null) {
     view.ox = pan.ox + (sx - pan.startX);
     view.oy = pan.oy + (sy - pan.startY);
@@ -1448,15 +1512,7 @@ trackCanvas.addEventListener("mousemove", (e) => {
     return;
   }
   if (state.drag !== null) {
-    const [wx, wy] = toWorld(sx, sy);
-    const near = nearestOnTrack(wx, wy);
-    state.controlPoints[state.drag] = { s: near.s, alpha: near.alpha };
-    render();
-    const now = performance.now();
-    if (now - dragThrottle > 50) {
-      dragThrottle = now;
-      recompute();
-    }
+    moveDrag(sx, sy);
   } else {
     const prev = state.hoverPoint;
     state.hoverPoint = hitControlPoint(sx, sy);
@@ -1465,21 +1521,128 @@ trackCanvas.addEventListener("mousemove", (e) => {
   }
 });
 
-window.addEventListener("mouseup", () => {
+window.addEventListener("pointerup", (e) => {
+  if (e.pointerType !== "mouse") { touchUp(e.pointerId, false); return; }
   if (pan !== null) {
     pan = null;
     trackCanvas.style.cursor = "crosshair";
   }
-  if (state.drag !== null) {
-    state.drag = null;
-    const { name, before } = dragStart;
-    const changed = state.controlPoints.some((point, i) => point !== before.points[i]);
-    if (changed) remember(name, before);
-    recompute();
-  }
+  if (state.drag !== null) endDrag();
 });
 
+window.addEventListener("pointercancel", (e) => touchUp(e.pointerId, true));
+
+// ---------- Eventos: gestos no mapa ----------
+// Um dedo que desliza rola a página, mesmo por cima dos pontos: num celular eles cobrem boa parte
+// do mapa, e rolar mudaria o traçado sem querer. Para mover um ponto, segure-o um instante, ou toque
+// nele antes: o ponto escolhido (`state.picked`) já sai com o dedo.
+const FINGER = 22;     // raio do toque (px)
+const HOLD_TIME = 200; // tempo para pegar um ponto (ms)
+const SLOP = 8;        // o que o dedo treme parado (px)
+const fingers = new Map(); // dedos no mapa: id → [x, y]
+// O que os dedos estão fazendo, null sem dedo no mapa. `kind`: "touch", ainda não se sabe; "drag",
+// arrastando um ponto; "pinch", dois dedos; "over", nada que o mapa precise acompanhar.
+let gesture = null;
+
+const distance = ([ax, ay], [bx, by]) => Math.hypot(ax - bx, ay - by);
+const pickedIndex = () => state.controlPoints.indexOf(state.picked);
+
+function pointOnScreen(index) {
+  return toScreen(...controlPointXY(state.controlPoints[index]));
+}
+
+function grabPoint(index) {
+  const [px, py] = pointOnScreen(index), [sx, sy] = gesture.start;
+  state.picked = state.controlPoints[index];
+  startDrag(index, "mover ponto", takeSnapshot(), [px - sx, py - sy]);
+  gesture.kind = "drag";
+  render();
+}
+
+function touchDown(id, sx, sy) {
+  fingers.set(id, [sx, sy]);
+  if (fingers.size === 1) {
+    gesture = { kind: "touch", start: [sx, sy], moved: false };
+    const picked = pickedIndex(), hit = hitControlPoint(sx, sy, FINGER);
+    // Com outros pontos por perto, o escolhido tem preferência.
+    if (picked >= 0 && distance(pointOnScreen(picked), [sx, sy]) < FINGER) grabPoint(picked);
+    else if (hit !== null) gesture.timer = setTimeout(() => { gesture.held = true; grabPoint(hit); }, HOLD_TIME);
+  } else if (fingers.size === 2) {
+    clearTimeout(gesture.timer);
+    if (state.drag !== null) cancelDrag();
+    const [a, b] = [...fingers.values()];
+    const center = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    gesture = { kind: "pinch", apart: Math.max(distance(a, b), 1), scale: view.scale, world: toWorld(...center) };
+  }
+}
+
+function touchMove(id, sx, sy) {
+  if (!fingers.has(id)) return;
+  fingers.set(id, [sx, sy]);
+  if (gesture.kind === "pinch") {
+    // O lugar que estava entre os dedos continua entre eles.
+    const [a, b] = [...fingers.values()];
+    view.scale = clampScale((gesture.scale * distance(a, b)) / gesture.apart);
+    view.ox = (a[0] + b[0]) / 2 - view.scale * gesture.world[0];
+    view.oy = (a[1] + b[1]) / 2 + view.scale * gesture.world[1];
+    render();
+    return;
+  }
+  gesture.moved ||= distance(gesture.start, [sx, sy]) > SLOP;
+  if (!gesture.moved) return;
+  if (gesture.kind === "drag") moveDrag(sx, sy);
+  else {
+    clearTimeout(gesture.timer);
+    gesture.kind = "over";
+  }
+}
+
+function touchUp(id, cancelled) {
+  if (!fingers.has(id)) return;
+  const [sx, sy] = fingers.get(id);
+  fingers.delete(id);
+  clearTimeout(gesture.timer);
+  const { kind, moved, held } = gesture;
+  // Depois da pinça, o dedo que sobra não faz mais nada.
+  gesture = fingers.size > 0 ? { kind: "over", start: [sx, sy], moved: true } : null;
+  if (kind === "drag" && moved && !cancelled) { endDrag(); return; }
+  if (state.drag !== null) cancelDrag();
+  // Segurar e soltar sem arrastar deixa o ponto escolhido: não é um toque.
+  if ((kind === "touch" || kind === "drag") && !moved && !held && !cancelled) tapMap(sx, sy);
+}
+
+// Toque: escolhe o ponto, ou larga o que já estava escolhido; fora dos pontos, cria um.
+function tapMap(sx, sy) {
+  const hit = hitControlPoint(sx, sy, FINGER);
+  if (hit !== null) {
+    state.picked = state.controlPoints[hit] === state.picked ? null : state.controlPoints[hit];
+  } else {
+    const before = takeSnapshot();
+    state.picked = null;
+    if (addPoint(sx, sy, FINGER)) {
+      state.picked = state.controlPoints[state.controlPoints.length - 1];
+      remember("criar ponto", before);
+      recompute();
+    }
+  }
+  render();
+}
+
+// O navegador rola a página, a não ser que o gesto seja do mapa.
+for (const type of ["touchstart", "touchmove"]) {
+  trackCanvas.addEventListener(type, (e) => {
+    if (gesture && (gesture.kind === "drag" || gesture.kind === "pinch")) e.preventDefault();
+  }, { passive: false });
+}
+// Sem isto, dois toques seguidos também valeriam como o duplo clique, que remove o ponto.
+trackCanvas.addEventListener("touchend", (e) => { if (e.cancelable) e.preventDefault(); });
+
+$("remove-point").addEventListener("click", () => removePoint(pickedIndex()));
+
+// ---------- Eventos: mouse e botões do mapa ----------
 trackCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
+// O botão do meio move a visão, e não a rolagem automática do navegador.
+trackCanvas.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
 
 trackCanvas.addEventListener("wheel", (e) => {
   if (!state.track) return;
@@ -1494,13 +1657,8 @@ $("zoom-out").addEventListener("click", () => zoomAt(...canvasCenter(), 1 / 1.5)
 $("zoom-reset").addEventListener("click", () => { fitView(); render(); });
 
 trackCanvas.addEventListener("dblclick", (e) => {
-  const rect = trackCanvas.getBoundingClientRect();
-  const hit = hitControlPoint(e.clientX - rect.left, e.clientY - rect.top);
-  if (hit !== null) {
-    remember("remover ponto", takeSnapshot());
-    state.controlPoints.splice(hit, 1);
-    recompute();
-  }
+  const hit = hitControlPoint(...mapPosition(e));
+  if (hit !== null) removePoint(hit);
 });
 
 $("undo").addEventListener("click", undo);
@@ -1531,12 +1689,13 @@ function chartFraction(e) {
   return (e.clientX - rect.left - CHART_PAD.left) / (rect.width - CHART_PAD.left - CHART_PAD.right);
 }
 
-// Ao lado do mouse; perto da borda direita, do outro lado dele.
+// Ao lado do mouse; perto da borda direita, do outro lado dele. O dedo cobriria: fica acima dele.
 function placeTooltip(element, e) {
   const panel = element.closest(".chart-panel").getBoundingClientRect();
-  const x = e.clientX - panel.left, room = panel.width - x;
-  element.style.left = (room < element.offsetWidth + 24 ? x - element.offsetWidth - 12 : x + 16) + "px";
-  element.style.top = (e.clientY - panel.top + 12) + "px";
+  const x = e.clientX - panel.left, y = e.clientY - panel.top, room = panel.width - x;
+  const left = room < element.offsetWidth + 24 ? x - element.offsetWidth - 12 : x + 16;
+  element.style.left = Math.max(left, 4) + "px";
+  element.style.top = (e.pointerType === "mouse" ? y + 12 : y - element.offsetHeight - 28) + "px";
 }
 
 function onChartMove(e) {
@@ -1562,16 +1721,18 @@ function onChartMove(e) {
 }
 
 for (const canvas of [speedCanvas, deltaCanvas]) {
-  canvas.addEventListener("mousemove", onChartMove);
-  canvas.addEventListener("mouseleave", () => setChartHover(null));
+  canvas.addEventListener("pointerdown", onChartMove);
+  canvas.addEventListener("pointermove", onChartMove);
+  canvas.addEventListener("pointerleave", () => setChartHover(null));
   canvas.addEventListener("click", (e) => {
     const frac = chartFraction(e);
     if (driveView && state.lap && frac >= 0 && frac <= 1) driveView.seek(frac * state.track.length);
   });
 }
 
-wingCanvas.addEventListener("mousemove", onWingMove);
-wingCanvas.addEventListener("mouseleave", () => {
+wingCanvas.addEventListener("pointerdown", onWingMove);
+wingCanvas.addEventListener("pointermove", onWingMove);
+wingCanvas.addEventListener("pointerleave", () => {
   state.wingHover = null;
   $("wing-tooltip").hidden = true;
   showWing();
@@ -1856,7 +2017,12 @@ $("delete-vehicle").addEventListener("click", async () => {
   }
 });
 
-window.addEventListener("resize", () => { fitView(); render(); });
+// No celular, a janela também muda de tamanho quando a barra de endereço some ou o teclado aparece.
+// O mapa continua igual nesses casos, e a aproximação não pode se perder.
+window.addEventListener("resize", () => {
+  if (view.width !== trackCanvas.clientWidth || view.height !== trackCanvas.clientHeight) fitView();
+  render();
+});
 
 startDriveView();
 init();

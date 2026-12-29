@@ -13,7 +13,7 @@
     <h1>Racing Line Optimizer</h1>
     <div class="hero">
       <span class="hero-label" id="lap-delta"></span>
-      <span class="hero-label">Tempo de volta</span>
+      <span class="hero-label" id="lap-label">Tempo de volta</span>
       <span class="hero-value" id="lap-time">—</span>
     </div>
   </header>
@@ -34,7 +34,9 @@
               <button id="redo" disabled>↷</button>
             </div>
           </div>
-          <p class="hint">Clique na pista cria ponto · arraste ajusta · duplo clique remove · Ctrl+Z desfaz · roda do mouse dá zoom · botão direito arrasta a visão</p>
+          <p class="hint for-mouse">Clique na pista cria ponto · arraste ajusta · duplo clique remove · Ctrl+Z desfaz · roda do mouse dá zoom · botão direito arrasta a visão</p>
+          <p class="hint for-touch" id="touch-hint">Toque na pista cria ponto · toque num ponto escolhe, para arrastar ou remover · pinça dá zoom · dois dedos movem a visão</p>
+          <p class="hint picked-point" id="picked-point" hidden>Ponto escolhido: arraste para mover. <button id="remove-point">✕ Remover ponto</button></p>
         </div>
         <div>
           <div class="drive-wrap">

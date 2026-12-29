@@ -20,6 +20,11 @@ que cabe na pista**: poucos pontos já dão um traçado bom, e cada ponto extra 
 **Mapa.** A roda do mouse aproxima, o botão direito arrasta a visão, e o botão ⌂ volta a mostrar a pista inteira. A cor da
 linha é a velocidade: escura onde o carro é lento, clara onde é rápido.
 
+**No tablet e no celular.** Toque na pista para criar um ponto. Toque num ponto para escolhê-lo: ele fica azul, sai junto com o
+dedo, e o botão **Remover ponto** aparece embaixo do mapa. Segurar um ponto por um instante e arrastar também funciona. A pinça
+aproxima, e dois dedos movem a visão. Um dedo que só desliza rola a página, mesmo por cima dos pontos. Com muitos pontos na tela,
+aproxime o mapa antes.
+
 **Otimizar traçado** busca o menor tempo de volta **para o veículo selecionado**, com os parâmetros que estiverem no painel,
 e troca os pontos pelos do traçado encontrado. São até 96, editáveis, concentrados onde a linha mais precisa deles. Leva cerca
 de meio segundo, e a linha anterior vira a referência da comparação. Ao trocar de veículo, otimize de novo: a melhor linha de
@@ -86,7 +91,8 @@ recarregue a página.
 ## Gráficos e setores
 
 O gráfico de velocidade mostra também o limite de grip ou, numa comparação, a velocidade da referência. O eixo horizontal é a
-posição na linha central, igual para qualquer traçado. Passe o mouse para ver o ponto correspondente na pista.
+posição na linha central, igual para qualquer traçado. Passe o mouse, ou deslize o dedo de lado, para ver os valores e o ponto correspondente
+na pista.
 
 Os **setores**, acima dele, dividem a volta em três partes, e a soma delas é o tempo de volta. Numa comparação, cada um mostra a
 diferença: azul onde a volta atual ganha, laranja onde perde. As divisas aparecem também no mapa (S1, S2 e S3).

@@ -66,6 +66,19 @@ Configuração via `.env` (copie de `.env.example`):
   estiver em uso por outro projeto, use por exemplo `DB_PORT=5433`.
 - `DATABASE_URL`: opcional, para usar um banco fora do Docker Compose. Preenchida, ela ignora a `DB_PORT`.
 
+### No tablet ou no celular
+
+A página também funciona com o toque e em telas pequenas. O `make dev` atende só o seu computador; para abri-la em outro
+aparelho da mesma rede, use:
+
+```powershell
+make lan       # ou, com o banco já no ar: .\.venv\Scripts\python -m app.lan
+```
+
+Ele mostra o endereço para abrir no aparelho. **Use só numa rede de confiança:** o app não tem senha, e quem estiver nela pode
+ver, mudar e excluir o que está salvo. Na primeira vez, o Windows pergunta se o Python pode usar a rede: permita nas redes
+privadas. Se a página não abrir no aparelho, veja nas configurações do Windows se a sua rede está marcada como privada.
+
 ## Primeiros passos
 
 1. Na lateral, escolha a **pista** e o **veículo**.
