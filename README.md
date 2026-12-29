@@ -21,6 +21,7 @@ lento.*
 - **Montar o seu carro**: mudar massa, potência, grip e aerodinâmica, e salvar com o nome que quiser.
 - **Descobrir onde está o tempo**: quanto vale melhorar cada parâmetro, qual é a asa ideal para a pista e a tabela de
   tempos de todos os veículos.
+- **Simular a estratégia de uma corrida**: escolher quanto o pneu se desgasta e ver quantas paradas compensam, e quando.
 
 <p>
   <img src="docs/imagens/comparar-carros.webp" width="39%" align="top" alt="O Hypercar e o GT translúcido lado a lado na pista, cada um com a sua linha">
@@ -118,7 +119,7 @@ pistas já cadastradas e o que você salvou não mudam.
 | `app/` | A API, em FastAPI, com SQLAlchemy e PostgreSQL |
 | `ui/` | A tela, em HTML e JavaScript puros, sem etapa de build. A visão do carro usa WebGL 2, sem bibliotecas |
 | `validation/` | A comparação com a telemetria real da F1 |
-| `data/` | As pistas, com altitude, aderência e setores oficiais |
+| `data/` | As pistas, com altitude, aderência, setores oficiais e desgaste de pneu |
 
 O tempo de volta vem de um modelo quasi-estático (QSS): em cada ponto, o carro anda no limite do grip, que cresce com o
 downforce, da potência ou da freada. O contexto do domínio e as decisões do projeto estão em

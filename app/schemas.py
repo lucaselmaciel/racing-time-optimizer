@@ -43,6 +43,15 @@ class OfficialSectors(BaseModel):
     pole: list[float] = Field(description="tempo de cada setor na volta da pole, em segundos")
 
 
+class RaceFacts(BaseModel):
+    """De onde a estratégia de corrida parte: medido na F1, ou a média das pistas quando não foi."""
+
+    laps: int
+    pit_loss: float = Field(description="quanto uma parada custa a mais que seguir na pista (s)")
+    wear: dict[str, float] = Field(description="quanto o pneu piora a cada volta (s), por temporada; vazio se não foi medido")
+    typical_wear: float
+
+
 class TrackDetail(BaseModel):
     id: int
     name: str
@@ -67,6 +76,7 @@ class TrackDetail(BaseModel):
     sector_starts: list[float]
     official_sectors: OfficialSectors | None = Field(description="nulo quando as divisas são estimadas")
     pole_lap: PoleLap | None = Field(description="volta real da pole; nula se não foi baixada")
+    race: RaceFacts
 
 
 class VehicleIn(BaseModel):

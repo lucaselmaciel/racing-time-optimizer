@@ -323,6 +323,43 @@ def rain_laps(track_names: list[str], seasons: tuple[int, ...]) -> list[RainLap]
     return [RainLap(**values) for values in json.loads(file.read_text(encoding="utf-8"))]
 
 
+def race_laps(track_names: list[str], seasons: tuple[int, ...]) -> list[dict]:
+    """As voltas e os pneus de cada corrida: `track`, `season`, `laps` e `stints`; baixa o que faltar."""
+    folder = CACHE_DIR / "races"
+    done = folder / "complete.json"  # as temporadas e pistas já baixadas por inteiro
+    wanted = [[season, name] for season in seasons for name in sorted(track_names)]
+    if not done.exists() or any(item not in json.loads(done.read_text(encoding="utf-8")) for item in wanted):
+        folder.mkdir(parents=True, exist_ok=True)
+        names = {CIRCUITS[name]: name for name in track_names}
+        with httpx.Client(base_url=_BASE_URL, timeout=90.0) as client:
+            files = {
+                row["session_key"]: folder / f"{names[row['circuit_short_name']]}_{season}.json"
+                for season in seasons for row in _get(client, f"/sessions?year={season}&session_name=Race")
+                if row["session_name"] == "Race" and row["circuit_short_name"] in names
+            }
+            missing = {key: file for key, file in files.items() if not file.exists()}
+            for key, file in missing.items():
+                try:
+                    laps = _get(client, f"/laps?session_key={key}")
+                except httpx.HTTPStatusError as error:
+                    if error.response.status_code != 404:
+                        raise
+                    continue  # corrida cancelada
+                stints = _get(client, f"/stints?session_key={key}")
+                file.write_text(json.dumps(dict(
+                    laps=[[r["driver_number"], r["lap_number"], r["date_start"], r["lap_duration"], bool(r["is_pit_out_lap"])]
+                          for r in laps],
+                    stints=[[r["driver_number"], r["stint_number"], r["lap_start"], r["lap_end"], r["compound"], r["tyre_age_at_start"]]
+                            for r in stints],
+                )), encoding="utf-8")
+                print(file.stem)
+        done.write_text(json.dumps(wanted), encoding="utf-8")
+    return [
+        dict(track=name, season=season, **json.loads((folder / f"{name}_{season}.json").read_text(encoding="utf-8")))
+        for season, name in wanted if (folder / f"{name}_{season}.json").exists()
+    ]
+
+
 def load_pole_lap(track_name: str) -> PoleLap:
     data = json.loads(_cache_file(track_name).read_text(encoding="utf-8"))
     start = datetime.fromisoformat(data["lap"]["date_start"])

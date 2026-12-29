@@ -246,13 +246,38 @@ main {
 .wing-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 10px; font-size: 13px; }
 #wing-canvas { width: 100%; height: 170px; display: block; }
 
+.strategy { margin-top: 14px; }
+.strategy-inputs { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 10px 0 14px; }
+.strategy-inputs label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+.strategy-inputs input { width: 72px; text-align: right; }
+.wear-label { display: block; font-size: 13px; color: var(--text-secondary); }
+.wear-label b { margin-left: 6px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+/* O controle e as faixas dividem o mesmo eixo: o centro do botão anda de 8px a 8px das pontas. */
+#race-wear { --thumb: 16px; display: block; width: 100%; height: 24px; min-height: 0; margin: 4px 0 0; padding: 0; border: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; touch-action: pan-y; }
+#race-wear::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--baseline); }
+#race-wear::-moz-range-track { height: 4px; border-radius: 2px; background: var(--baseline); }
+#race-wear::-webkit-slider-thumb { -webkit-appearance: none; width: var(--thumb); height: var(--thumb); margin-top: -6px; border: 0; border-radius: 50%; background: #ffffff; }
+#race-wear::-moz-range-thumb { width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%; background: #ffffff; }
+.wear-ranges { position: relative; height: 26px; margin: 0 8px; font-size: 12px; }
+.wear-ranges span { position: absolute; top: 0; bottom: 0; overflow: hidden; border-left: 2px solid var(--surface); background: #2b3a4d; color: var(--text-secondary); text-align: center; line-height: 26px; white-space: nowrap; }
+.wear-ranges span:first-child { border-left: 0; border-radius: 4px 0 0 4px; }
+.wear-ranges span.chosen { background: var(--accent); color: #ffffff; font-weight: 600; }
+/* Onde caíram os anos medidos. */
+.wear-ranges b { position: absolute; top: -7px; width: 2px; height: 7px; margin-left: -1px; background: #f0ab22; }
+.wear-measured button { padding: 3px 8px; margin: 2px 2px 2px 0; font-variant-numeric: tabular-nums; }
+.strategy-summary { margin: 12px 0 10px; font-size: 13px; }
+
 .ranking { margin-top: 14px; }
 /* Estreita: numa linha muito larga, o nome fica longe do tempo. */
-.ranking table { width: 100%; max-width: 720px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-.ranking th { padding: 2px 8px; font-size: 12px; font-weight: 400; color: var(--muted); }
-.ranking td { padding: 4px 8px; border-top: 1px solid var(--grid); }
-.ranking th, .ranking td { text-align: right; }
+.ranking table, .strategy table { width: 100%; max-width: 720px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ranking th, .strategy th { padding: 2px 8px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.ranking td, .strategy td { padding: 4px 8px; border-top: 1px solid var(--grid); }
+.ranking th, .ranking td, .strategy th, .strategy td { text-align: right; }
 .ranking th:nth-child(2), .ranking td:nth-child(2) { width: 100%; text-align: left; }
+.strategy th:nth-child(2), .strategy td:nth-child(2) { width: 100%; text-align: left; }
+.strategy th:not(:nth-child(2)), .strategy td:not(:nth-child(2)) { white-space: nowrap; }
+.strategy td { color: var(--text-secondary); }
+.strategy .best td { color: var(--text-primary); font-weight: 600; }
 .ranking td:first-child, .ranking .missing td { color: var(--muted); }
 .ranking th, .ranking td, .ranking small { white-space: nowrap; }
 .ranking td:nth-child(2) { white-space: normal; }
@@ -357,7 +382,7 @@ legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
   main { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; }
   .canvas-panel { display: contents; }
   .views, .sidebar { order: -1; }
-  .gains, .wing, .ranking { margin-top: 0; }
+  .gains, .wing, .strategy, .ranking { margin-top: 0; }
   #track-canvas, .drive-wrap { height: clamp(300px, 55vh, 520px); }
   /* No tablet em pé, os campos ficam lado a lado. */
   .sidebar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
@@ -373,7 +398,7 @@ legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
   #lap-delta { text-align: right; }
   .zoom-controls { left: 10px; right: auto; flex-direction: row; }
   .zoom-controls .group-start { margin: 0 0 0 8px; }
-  .ranking th, .ranking td { padding-left: 4px; padding-right: 4px; }
+  .ranking th, .ranking td, .strategy th, .strategy td { padding-left: 4px; padding-right: 4px; }
   /* Com letras largas, o nome do carro cede para a tabela caber. */
   .ranking td:nth-child(2) { overflow-wrap: anywhere; }
   .ranking small { white-space: normal; }
