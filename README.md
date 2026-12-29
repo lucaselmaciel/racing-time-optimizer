@@ -117,7 +117,7 @@ pistas já cadastradas e o que você salvou não mudam.
 |---|---|
 | `engine/` | O cálculo, em numpy e scipy: geometria do traçado, modelo do veículo, tempo de volta e otimizador |
 | `app/` | A API, em FastAPI, com SQLAlchemy e PostgreSQL |
-| `ui/` | A tela, em HTML e JavaScript puros, sem etapa de build. A visão do carro usa WebGL 2, sem bibliotecas |
+| `ui/` | A tela, em HTML e JavaScript puros, sem etapa de build. Cada arquivo cuida de um assunto, e o fim do `index.html` os lista. A visão do carro usa WebGL 2, sem bibliotecas |
 | `validation/` | A comparação com a telemetria real da F1 |
 | `data/` | As pistas, com altitude, aderência, setores oficiais e desgaste de pneu |
 
