@@ -139,6 +139,16 @@
       </div>
 
       <div class="field">
+        <label for="surface-select">Condição da pista</label>
+        <select id="surface-select">
+          <option value="dry">Seca</option>
+          <option value="damp">Úmida, com pneu intermediário</option>
+          <option value="wet">Molhada, com pneu de chuva</option>
+        </select>
+        <p class="surface-note" id="surface-note" hidden></p>
+      </div>
+
+      <div class="field">
         <label for="trajectory-select">Traçado salvo</label>
         <select id="trajectory-select"></select>
         <div class="row">
@@ -192,7 +202,7 @@
       <div class="stats">
         <div><span>Altitude da pista</span><b id="stat-altitude">—</b></div>
         <div title="Em relação ao nível do mar. Com ar menos denso, o carro tem menos arrasto nas retas e menos downforce nas curvas. A potência do motor não muda no modelo."><span>Densidade do ar</span><b id="stat-air">—</b></div>
-        <div title="Quanto esta pista oferece a mais ou a menos de grip, em curva, freada e tração, medido com a pole de 2025. Vale para todos os veículos."><span>Aderência da pista</span><b id="stat-grip">—</b></div>
+        <div title="Quanto esta pista oferece a mais ou a menos de grip, em curva, freada e tração, medido com a pole de 2025. Com chuva, já com o que a água tira. Vale para todos os veículos."><span>Aderência da pista</span><b id="stat-grip">—</b></div>
         <div><span>Comprimento do traçado</span><b id="stat-length">—</b></div>
         <div><span>Velocidade média</span><b id="stat-vavg">—</b></div>
         <div><span>Velocidade máxima</span><b id="stat-vmax">—</b></div>

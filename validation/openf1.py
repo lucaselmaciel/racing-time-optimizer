@@ -95,6 +95,19 @@ class TeamLap:
     drs_open: np.ndarray
 
 
+@dataclass
+class RainLap:
+    """A volta mais rápida de uma sessão com um dos pneus de chuva."""
+
+    track: str
+    season: int
+    session: str
+    compound: str  # INTERMEDIATE ou WET
+    lap_time: float
+    sectors: list[float]
+    windows: int  # em quantos períodos de 5 minutos alguém completou uma volta com esse pneu
+
+
 def _cache_file(track_name: str) -> Path:
     return CACHE_DIR / f"{track_name}_{SEASON}.json"
 
@@ -255,6 +268,59 @@ def _load_teams(file: Path) -> list[TeamLap]:
             drs_open=np.array([(value or 0) >= 10 for value in drs]),
         ))
     return laps
+
+
+def best_rain_laps(laps: list[dict], stints: list[dict], **session) -> list[RainLap]:
+    """A volta mais rápida com cada pneu de chuva numa sessão; `session` completa a identificação."""
+    found: dict[str, list[dict]] = {}
+    for lap in laps:
+        sectors = [lap[f"duration_sector_{k}"] for k in (1, 2, 3)]
+        if None in (lap["lap_duration"], lap["date_start"], *sectors) or lap["is_pit_out_lap"]:
+            continue
+        for stint in stints:
+            if stint["driver_number"] == lap["driver_number"] and stint["lap_start"] <= lap["lap_number"] <= stint["lap_end"]:
+                found.setdefault(stint["compound"], []).append(lap)
+                break
+    result = []
+    for compound, rows in sorted(found.items()):
+        best = min(rows, key=lambda lap: lap["lap_duration"])
+        periods = {datetime.fromisoformat(lap["date_start"]).timestamp() // 300 for lap in rows}
+        result.append(RainLap(
+            compound=compound,
+            lap_time=best["lap_duration"],
+            sectors=[best[f"duration_sector_{k}"] for k in (1, 2, 3)],
+            windows=len(periods),
+            **session,
+        ))
+    return result
+
+
+def rain_laps(track_names: list[str], seasons: tuple[int, ...]) -> list[RainLap]:
+    """As voltas com pneu de chuva de cada treino, classificação e corrida; baixa na primeira vez."""
+    file = CACHE_DIR / "rain_laps.json"
+    if not file.exists():
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        names = {CIRCUITS[name]: name for name in track_names}
+        found: list[RainLap] = []
+        with httpx.Client(base_url=_BASE_URL, timeout=60.0) as client:
+            sessions = {
+                row["session_key"]: (season, row)
+                for season in seasons for row in _get(client, f"/sessions?year={season}")
+                if row["circuit_short_name"] in names and not row["session_name"].startswith("Day")  # testes
+            }
+            stints: dict[int, list[dict]] = {}
+            for compound in ("INTERMEDIATE", "WET"):
+                for stint in _get(client, f"/stints?compound={compound}"):
+                    if stint["session_key"] in sessions and stint["lap_start"] and stint["lap_end"]:
+                        stints.setdefault(stint["session_key"], []).append(stint)
+            for key, rows in sorted(stints.items()):
+                season, session = sessions[key]
+                name = names[session["circuit_short_name"]]
+                laps = _get(client, f"/laps?session_key={key}")
+                found += best_rain_laps(laps, rows, track=name, season=season, session=session["session_name"])
+                print(f"{season} {name}, {session['session_name']}")
+        file.write_text(json.dumps([asdict(lap) for lap in found]), encoding="utf-8")
+    return [RainLap(**values) for values in json.loads(file.read_text(encoding="utf-8"))]
 
 
 def load_pole_lap(track_name: str) -> PoleLap:

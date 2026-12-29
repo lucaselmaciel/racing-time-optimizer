@@ -4,6 +4,7 @@ Tudo o que a página faz, por assunto. Para instalar e dar os primeiros passos, 
 
 - [Traçado](#traçado): pontos, otimizar, desfazer e salvar
 - [Veículo](#veículo): editar e salvar o seu carro
+- [Pista molhada](#pista-molhada)
 - [Visão do carro](#visão-do-carro)
 - [Comparar](#comparar): com outro traçado, outro veículo ou a pole real
 - [Gráficos e setores](#gráficos-e-setores)
@@ -51,6 +52,27 @@ traçado selecionado, sem salvar os pontos em edição. **Excluir** apaga o tra�
 **Salvar.** Guarda, com o nome digitado, a configuração que está no painel. O carro aparece em "Meus veículos", no alto da
 lista, e pode ser alterado, renomeado e excluído. Os 13 originais não mudam: um deles, editado, é salvo com outro nome.
 
+## Pista molhada
+
+**Condição da pista** troca o asfalto seco por um úmido, de pneu intermediário, ou molhado, de pneu de chuva. O carro perde grip em
+curva, freada e tração: sobram 74% na pista úmida e 59% na molhada. Tudo passa a valer para ela: a volta, o traçado otimizado, a
+tabela de tempos, a asa ideal e o que mais melhora a volta.
+
+<p>
+  <img src="imagens/chuva-carro.webp" width="39%" align="top" alt="A Fórmula 1 2025 numa pista molhada, com o céu fechado e o asfalto espelhando">
+  <img src="imagens/chuva-graficos.webp" width="59%" align="top" alt="Velocidade e diferença de tempo entre a volta na pista molhada e a na pista seca, em Interlagos">
+</p>
+
+- **Otimize de novo ao trocar a condição.** O melhor traçado é outro: na pista molhada, a Fórmula 1 2025 perde cerca de 1,5 s por
+  volta se continuar no do seco. O nome sugerido leva "(úmida)" ou "(molhada)", para um não substituir o outro.
+- **Quanto a chuva custa:** escolha "este carro na pista seca" em **Comparar com**. O fantasma é o mesmo carro no seco, no melhor
+  traçado para ele.
+- **A asa ideal cresce**, porque as curvas pesam mais. Em Budapeste, na pista molhada, a maior asa testada é a mais rápida.
+- **De onde vêm os números:** de 16 voltas de F1 com pneu de chuva, a mais rápida com cada um em 13 treinos e classificações. Para os outros veículos,
+  é uma suposição.
+- **O que fica de fora:** poças, o trilho que seca antes e a zebra escorregadia. Por isso, o traçado é só o melhor com menos grip, e
+  não a "linha de chuva" que os pilotos procuram fora do trilho emborrachado.
+
 ## Visão do carro
 
 Ao lado do mapa, o veículo selecionado percorre o traçado no tempo real da volta. O botão da câmera alterna entre atrás e a
@@ -83,10 +105,12 @@ mostra onde cada volta ganha tempo: abaixo do zero, a atual está na frente.
 pareceria pior do que é. Por isso, otimize também o traçado atual. Escolher o próprio veículo compara o que está no painel com
 o que está salvo. A escolha continua valendo ao trocar de pista.
 
+**Com a pista seca:** com a pista úmida ou molhada, a lista traz também este mesmo carro no seco.
+
 **Com a pole real:** nas 11 pistas com telemetria, a lista traz também a pole de 2025, e o fantasma vira um Fórmula 1 no ritmo
 dela. Tempo e velocidade são os medidos; a linha é aproximada, porque a posição na telemetria erra alguns metros. As voltas não
 vêm no repositório: baixe com `make poles` (ou `python -m validation.poles`), que leva uns 3 minutos na primeira vez, e
-recarregue a página.
+recarregue a página. A pole foi na pista seca, e continua sendo quando você escolhe chuva.
 
 ## Gráficos e setores
 
@@ -150,7 +174,7 @@ O modelo considera a pista plana, sem subidas, descidas nem inclinação. O quan
 
 ## O que a página lembra
 
-Ao recarregar, voltam a pista, o veículo com as mudanças do painel, os pontos do traçado, mesmo não salvos, a comparação e a
+Ao recarregar, voltam a pista e a condição dela, o veículo com as mudanças do painel, os pontos do traçado, mesmo não salvos, a comparação e a
 câmera. Isso fica guardado só no navegador. O histórico de desfazer recomeça a cada carregamento.
 
 Quando o veículo ou o traçado tem mudanças não salvas, um aviso amarelo diz quais são, com um botão para **Descartar**.

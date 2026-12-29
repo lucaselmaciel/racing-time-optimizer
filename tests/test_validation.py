@@ -10,11 +10,11 @@ from app.seed import VEHICLES
 from engine import Vehicle, build_track, load_track_csv, optimize_min_curvature, raceline_from_alphas, solve
 from engine.vehicle import RHO_AIR
 from validation import openf1
-from app.track_data import OFFICIAL_SECTORS
+from app.track_data import OFFICIAL_SECTORS, SURFACE_GRIP
 from validation.alignment import real_speed_on_track, slowest_points
 from validation.calibrate import START, cornering_grip, fit_cornering_grip, fit_straight_line
 from validation.comparison import MAX_BEYOND_EDGE, longitudinal_samples, sector_times
-from validation import grip
+from validation import grip, rain
 from validation.poles import CAR, SAMPLES, pole_trace
 from validation.sectors import clock_lag, official_starts
 
@@ -278,3 +278,81 @@ def test_finds_the_pole_of_another_season(tmp_path, monkeypatch):
     assert openf1.pole_times(2024, ["suzuka"]) == {"suzuka": expected}
     monkeypatch.setattr(openf1, "_get", None)  # na segunda vez, vem do cache
     assert openf1.pole_times(2024, ["suzuka"]) == {"suzuka": expected}
+
+
+def rain_lap(lap_time, number, driver=1, minute=0, **changes):
+    third = None if lap_time is None else lap_time / 3
+    return dict(lap_duration=lap_time, lap_number=number, driver_number=driver, date_start=f"2024-05-01T14:{minute:02}:00+00:00",
+                is_pit_out_lap=False, duration_sector_1=third, duration_sector_2=third, duration_sector_3=third) | changes
+
+
+def test_finds_the_best_lap_with_each_rain_tire():
+    stints = [
+        dict(driver_number=1, lap_start=1, lap_end=3, compound="WET"),
+        dict(driver_number=1, lap_start=7, lap_end=9, compound="INTERMEDIATE"),
+        dict(driver_number=2, lap_start=1, lap_end=9, compound="INTERMEDIATE"),
+    ]
+    laps = [
+        rain_lap(99.0, 2, minute=1), rain_lap(96.0, 3, minute=4), rain_lap(93.0, 3, is_pit_out_lap=True),
+        rain_lap(80.0, 5, minute=10),  # sem pneu de chuva
+        rain_lap(90.0, 8, minute=21), rain_lap(87.0, 4, driver=2, minute=31), rain_lap(None, 5, driver=2),
+        rain_lap(70.0, 6, driver=2, duration_sector_2=None),
+    ]
+    found = openf1.best_rain_laps(laps, stints, track="spa", season=2024, session="Qualifying")
+    assert [(lap.compound, lap.lap_time, lap.windows) for lap in found] == [("INTERMEDIATE", 87.0, 2), ("WET", 96.0, 1)]
+    assert found[0].sectors == [29.0, 29.0, 29.0] and found[0].track == "spa"
+
+
+def test_rain_laps_come_from_the_cache_the_second_time(tmp_path, monkeypatch):
+    monkeypatch.setattr(openf1, "CACHE_DIR", tmp_path)
+    answers = {
+        "/sessions": [
+            dict(session_key=1, circuit_short_name="Suzuka", session_name="Practice 2"),
+            dict(session_key=2, circuit_short_name="Monte Carlo", session_name="Race"),
+            dict(session_key=3, circuit_short_name="Suzuka", session_name="Day 1"),
+        ],
+        "/stints": [dict(session_key=key, driver_number=1, lap_start=1, lap_end=9, compound="WET") for key in (1, 2, 3)],
+        "/laps": [rain_lap(105.0, 4)],
+    }
+    asked = []
+    monkeypatch.setattr(openf1, "_get", lambda client, path: asked.append(path) or answers[path.split("?")[0]])
+    first = openf1.rain_laps(["suzuka"], (2024,))
+    assert [(lap.track, lap.season, lap.session) for lap in first] == [("suzuka", 2024, "Practice 2")]
+    assert [path for path in asked if path.startswith("/laps")] == ["/laps?session_key=1"]
+    monkeypatch.setattr(openf1, "_get", None)
+    assert openf1.rain_laps(["suzuka"], (2024,)) == first
+
+
+def test_season_level_ignores_wet_poles():
+    pole = lambda lap_time, compound: openf1.PoleTime(lap_time=lap_time, sectors=[], compound=compound, rain_minutes=0)
+    poles = dict(spa=pole(102.0, "SOFT"), monza=pole(81.6, "MEDIUM"), suzuka=pole(120.0, "INTERMEDIATE"))
+    assert rain.season_level(poles, dict(spa=100.0, monza=80.0, suzuka=88.0, sakhir=90.0)) == pytest.approx(1.02)
+
+
+@pytest.mark.parametrize("session, windows, used", [("Qualifying", 3, True), ("Practice 1", 2, False), ("Race", 20, False), ("Sprint", 9, False)])
+def test_races_and_rare_tires_are_left_out(session, windows, used):
+    lap = openf1.RainLap("spa", 2024, session, "WET", 130.0, [40.0, 50.0, 40.0], windows)
+    assert rain.usable(lap) is used
+
+
+def test_finds_how_much_grip_is_left_in_the_rain(monkeypatch):
+    # Uma pista com 10% a mais de aderência, um ano 2% mais lento, e sobrou 60% do grip.
+    def model(name, car, factor):
+        lap_time = 100.0 * (factor / 1.1) ** -0.4
+        return SimpleNamespace(lap_time=lap_time, sectors=[0.3 * lap_time, 0.4 * lap_time, 0.3 * lap_time])
+
+    monkeypatch.setattr(rain, "model_lap", model)
+    monkeypatch.setattr(rain, "track_grip", {"Spa": 1.1}.get)
+    lap_time = 1.02 * 100.0 * 0.6**-0.4
+    lap = openf1.RainLap("spa", 2023, "Qualifying", "WET", lap_time, [0.3 * lap_time, 0.5 * lap_time, 0.2 * lap_time], 5)
+    fit = rain.fit_rain(lap, dry_time=100.0, level=1.02)
+    assert fit.grip == pytest.approx(0.6, abs=0.002)
+    assert fit.slowdown == pytest.approx(0.6**-0.4)
+    assert fit.sector_errors == pytest.approx([0.0, -0.2, 0.5], abs=0.003)
+
+
+def test_the_app_uses_the_measured_rain_grip():
+    lines = Path("docs/telemetria/chuva.md").read_text(encoding="utf-8").splitlines()
+    for condition, (_, tire) in rain.TIRES.items():
+        cells = next(line for line in lines if line.startswith(f"| {tire} |")).split(" | ")
+        assert float(cells[3].replace(",", ".")) == SURFACE_GRIP[condition]

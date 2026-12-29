@@ -1,6 +1,11 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from engine.vehicle import DEFAULT_WIDTH, KERB_WIDTH
+
+# Condição do asfalto: seco, úmido (pneu intermediário) ou molhado (pneu de chuva).
+Surface = Literal["dry", "damp", "wet"]
 
 
 class ControlPoint(BaseModel):
@@ -45,6 +50,7 @@ class TrackDetail(BaseModel):
     altitude: float = Field(description="metros acima do nível do mar")
     air_ratio: float = Field(description="densidade do ar dividida pela do nível do mar")
     grip: float | None = Field(description="quanto o asfalto multiplica o grip dos carros; nulo se não foi medido")
+    surface_grip: dict[Surface, float] = Field(description="quanto do grip da pista seca sobra em cada condição")
     # Center line reamostrada para render: listas paralelas.
     x: list[float]
     y: list[float]
@@ -116,6 +122,7 @@ class VehicleOnTrack(BaseModel):
     # painel reativo da UI, que recalcula sem persistir).
     vehicle_id: int | None = None
     vehicle: VehicleIn | None = None
+    surface: Surface = "dry"
 
 
 class LapRequest(VehicleOnTrack):

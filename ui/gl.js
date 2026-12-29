@@ -98,10 +98,14 @@ void main() {
   gl_Position = viewProjection * world;
 }`;
 
+// `wetness`: de 0, seco com sol, a 1, molhado com o céu fechado.
 const SKY_FUNCTION = `
+uniform float wetness;
 vec3 skyColor(vec3 direction) {
-  float height = max(direction.z, 0.0);
-  return mix(vec3(0.76, 0.82, 0.87), vec3(0.28, 0.47, 0.72), pow(min(height * 1.9, 1.0), 0.7));
+  float height = pow(min(max(direction.z, 0.0) * 1.9, 1.0), 0.7);
+  vec3 clear = mix(vec3(0.76, 0.82, 0.87), vec3(0.28, 0.47, 0.72), height);
+  vec3 overcast = mix(vec3(0.66, 0.69, 0.72), vec3(0.42, 0.45, 0.49), height);
+  return mix(clear, overcast, wetness);
 }`;
 
 const FRAGMENT_SHADER = `#version 300 es
@@ -139,8 +143,17 @@ void main() {
     color *= 1.0 + vFinish * (grain - average);
   }
   vec3 normal = normalize(vNormal);
-  float direct = max(dot(normal, sun), 0.0);
+  float direct = max(dot(normal, sun), 0.0) * (1.0 - 0.8 * wetness);
   color *= mix(vec3(0.42, 0.42, 0.46), vec3(0.62, 0.68, 0.78), 0.5 + 0.5 * normal.z) + vec3(0.62, 0.57, 0.48) * direct;
+  if (vFinish > 0.0 && wetness > 0.0) {
+    color *= 1.0 - 0.3 * wetness;
+    // O piso liso, asfalto e pintura, espelha o céu; a grama, mais áspera, só escurece.
+    if (vFinish < 0.3) {
+      float puddles = 0.45 + 0.55 * smoothstep(0.35, 0.75, noise(vWorld.xy * 0.22));
+      float grazing = 0.05 + 0.95 * pow(1.0 - max(dot(normal, toEye), 0.0), 4.0);
+      color = mix(color, skyColor(reflect(-toEye, normal)), 0.75 * wetness * puddles * grazing);
+    }
+  }
   if (vFinish < 0.0) {
     float gloss = -vFinish;
     float fresnel = 0.06 + 0.94 * pow(1.0 - max(dot(normal, toEye), 0.0), 5.0);
@@ -175,8 +188,8 @@ void main() {
   float far = 0.050 + 0.018 * sin(angle * 5.0 + 1.0) + 0.012 * sin(angle * 13.0) + 0.004 * sin(angle * 37.0);
   float near = 0.024 + 0.010 * sin(angle * 7.0 + 4.0) + 0.006 * sin(angle * 19.0 + 2.0);
   vec3 color = skyColor(direction);
-  color = mix(color, vec3(0.60, 0.68, 0.76), smoothstep(0.002, -0.002, direction.z - far));
-  color = mix(color, vec3(0.50, 0.60, 0.60), smoothstep(0.002, -0.002, direction.z - near));
+  color = mix(color, mix(vec3(0.60, 0.68, 0.76), vec3(0.55, 0.58, 0.60), wetness), smoothstep(0.002, -0.002, direction.z - far));
+  color = mix(color, mix(vec3(0.50, 0.60, 0.60), vec3(0.44, 0.48, 0.48), wetness), smoothstep(0.002, -0.002, direction.z - near));
   outColor = vec4(color, 1.0);
 }`;
 
@@ -190,6 +203,7 @@ class Renderer {
     this.main = this.program(VERTEX_SHADER, FRAGMENT_SHADER);
     this.sky = this.program(SKY_VERTEX_SHADER, SKY_FRAGMENT_SHADER);
     this.emptyArray = this.gl.createVertexArray();
+    this.wetness = 0;
   }
 
   program(vertexSource, fragmentSource) {
@@ -253,6 +267,7 @@ class Renderer {
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.useProgram(this.sky.program);
+    gl.uniform1f(this.sky.uniforms.wetness, this.wetness);
     gl.uniform3fv(this.sky.uniforms.forward, camera.forward);
     gl.uniform3fv(this.sky.uniforms.right, camera.right.map((c) => c * wide));
     gl.uniform3fv(this.sky.uniforms.up, camera.up.map((c) => c * tall));
@@ -262,6 +277,7 @@ class Renderer {
     gl.useProgram(this.main.program);
     const projection = perspective(fovY, width / height, 0.1, 4000);
     gl.uniformMatrix4fv(this.main.uniforms.viewProjection, false, multiply(projection, viewMatrix(camera)));
+    gl.uniform1f(this.main.uniforms.wetness, this.wetness);
     gl.uniform3fv(this.main.uniforms.eye, camera.eye);
     gl.uniform3fv(this.main.uniforms.sun, SUN);
   }
