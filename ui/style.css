@@ -423,6 +423,7 @@ button { touch-action: manipulation; }
 @media (pointer: coarse) {
   .for-mouse { display: none; }
   .for-touch { display: block; }
+  span.for-touch { display: inline; }
   /* Com menos de 16px, o iPhone aproxima a página ao abrir um campo. */
   select, input { font-size: 16px; }
   select, input, button { min-height: 40px; }
