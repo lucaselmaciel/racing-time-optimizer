@@ -2,19 +2,19 @@
 
 > Gerado por `python -m validation.race`. Não edite à mão: as conclusões estão no [README](README.md).
 
-Medido nas 42 corridas secas de F1 de 2023 a 2025 nas pistas do projeto. O desgaste é quanto a volta fica mais lenta a cada
+Medido nas 45 corridas secas de F1 de 2023 a 2025 nas pistas do projeto. O desgaste é quanto a volta fica mais lenta a cada
 volta que o pneu dá, em segundos.
 
 ## Dá para prever a estratégia?
 
 | Critério, fixado antes de medir | Limite | Resultado | Passou |
 | --- | --- | --- | ---: |
-| Tempo perdido na parada: diferença entre anos, na mesma pista | até 1,5 s | 0,64 s | sim |
-| Desgaste previsto pelos outros dois anos: erro em 20 voltas | até 0,5 s | 0,36 s | sim |
+| Tempo perdido na parada: diferença entre anos, na mesma pista | até 1,5 s | 0,65 s | sim |
+| Desgaste previsto pelos outros dois anos: erro em 20 voltas | até 0,5 s | 0,33 s | sim |
 | Ganho por volta com o combustível: diferença para o modelo | até 30% | 34% | **não** |
-| Número de paradas, com os números de outros anos | 70% de acerto, e mais que um chute fixo | 57%; dizer sempre 2, 62% | **não** |
+| Número de paradas, com os números de outros anos | 70% de acerto, e mais que um chute fixo | 60%; dizer sempre 2, 58% | **não** |
 
-Com o desgaste medido na própria corrida, a conta acerta o número de paradas em 71% delas. O que não se sabe antes é o
+Com o desgaste medido na própria corrida, a conta acerta o número de paradas em 73% delas. O que não se sabe antes é o
 desgaste. Por isso, a aplicação não prevê a estratégia: a pessoa escolhe o desgaste, e os valores abaixo são só referência.
 
 ## Pista por pista
@@ -27,6 +27,7 @@ desgaste. Por isso, a aplicação não prevê a estratégia: a pessoa escolhe o 
 | Imola |  | 0,050 | 0,055 | 28,1 s | 2024: 1; 2025: 2 |
 | Melbourne | 0,045 | 0,046 |  | 20,5 s | 2023: 0; 2024: 2 |
 | Mexico City | 0,047 | 0,036 | 0,055 | 22,5 s | 2023: 1; 2024: 1; 2025: 1 ou 2 |
+| Miami | 0,022 | 0,024 | 0,026 | 20,5 s | 2023: 1; 2024: 1; 2025: 1 |
 | Montreal | 0,024 |  | 0,023 | 19,6 s | 2023: 2; 2025: 2 |
 | Monza | 0,059 | 0,051 | 0,019 | 25,4 s | 2023: 1; 2024: 2; 2025: 1 |
 | Sakhir | 0,123 | 0,111 | 0,122 | 23,8 s | 2023: 2; 2024: 2; 2025: 2 |

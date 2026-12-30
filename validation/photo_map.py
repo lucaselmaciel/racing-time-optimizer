@@ -1,36 +1,96 @@
-"""Faz o mapa de uma pista que a TUM não tem, com as bordas medidas em fotos aéreas, e gera o CSV dela.
+"""Faz o mapa de uma pista com as bordas medidas em fotos aéreas e gera o CSV dela.
 
-O OpenStreetMap diz por onde a pista passa, com alguns metros de erro. As fotos dizem onde estão as duas
+Serve para as que a TUM não tem e para as que mudaram depois do mapa dela. O OpenStreetMap diz por onde a pista passa, com alguns metros de erro. As fotos dizem onde estão as duas
 linhas brancas: o meio e a largura saem delas. Só valem fotos com licença aberta (data/README.md).
 
-Uso: python -m validation.photo_map   (baixa as fotos na primeira vez, em menos de 1 minuto)
+Uso: python -m validation.photo_map [pista ...]   (sem nome, todas; baixa as fotos na primeira vez)
 """
 from __future__ import annotations
 
+import hashlib
+import io
+import json
+import sys
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+from PIL import Image
 from scipy.ndimage import binary_opening, gaussian_filter1d, uniform_filter1d
 
-from engine import build_track
+from engine import Track, build_track, load_track_csv
+from validation.alignment import fit_to_track
 from validation.openf1 import CACHE_DIR, ROOT
 from validation.osm_map import circuit_nodes, download, download_circuit, metres_per_degree
 
-# Ortofotos de 2022 da Regione Emilia-Romagna, de 20 cm por pixel, com licença CC BY 4.0.
-_PHOTOS = "https://servizigis.regione.emilia-romagna.it/wms/RER2022_RGB"
-_LAYER = "RER2022_RGB"
-_CREDIT = "# (c) OpenStreetMap contributors, ODbL 1.0; bordas: Regione Emilia-Romagna, ortofoto RER 2022, CC BY 4.0"
+Box = tuple[float, float, float, float]  # sul, oeste, norte e leste, em graus
 
-# O circuito no OpenStreetMap e os trechos da relação que a F1 não usa.
-IMOLA = 9291096
-OLD_CHICANE = (176764793, 1025616646, 1025616647)
-# Um ponto da linha de largada, lido na foto; em 2025, o primeiro do grid parou 5 m atrás dela. A de chegada, onde
-# o mapa começa, não aparece na foto. Ela fica 218 m antes: é o que falta à prova para ter 63 voltas inteiras.
-START_LINE = (44.344049, 11.716696)
-FINISH_TO_START = 218.0
+
+@dataclass(frozen=True)
+class Circuit:
+    photo: Callable[[Box, int], tuple[str, dict]]  # de onde baixar um pedaço quadrado da foto, com tantos pixels de lado
+    pixel: float  # (m)
+    credit: str
+    # O circuito no OpenStreetMap: uma relação, menos os trechos em `skip`, que a F1 não usa; ou os trechos em `ways`.
+    relation: int = 0
+    skip: tuple[int, ...] = ()
+    ways: tuple[int, ...] = ()
+    # O mapa começa na linha de chegada, a da cronometragem: um ponto dela, lido na foto (latitude e longitude). Onde ela
+    # não aparece, um ponto da de largada e quantos metros antes fica a de chegada.
+    line: tuple[float, float] = (0.0, 0.0)
+    finish_before: float = 0.0
+    # A pista na TUM: o mapa novo fica nas coordenadas do antigo, e os traçados salvos podem passar para ele.
+    tum: str | None = None
+
+
+def _map_service(url: str, layer: str) -> Callable[[Box, int], tuple[str, dict]]:
+    """Um serviço de mapas no padrão WMS."""
+    return lambda box, size: (url, dict(
+        service="WMS", version="1.3.0", request="GetMap", layers=layer, styles="", crs="EPSG:4326",
+        bbox=",".join(f"{value:.9f}" for value in box), width=size, height=size, format="image/png",
+    ))
+
+
+def _planetary_computer(item: str) -> Callable[[Box, int], tuple[str, dict]]:
+    """Uma foto do programa NAIP, dos Estados Unidos, pelo Planetary Computer da Microsoft."""
+    url = "https://planetarycomputer.microsoft.com/api/data/v1/item/bbox/{1:.9f},{0:.9f},{3:.9f},{2:.9f}/{4}x{4}.png"
+    return lambda box, size: (url.format(*box, size), dict(
+        collection="naip", item=item, assets="image", asset_bidx="image|1,2,3", nodata=0, resampling="bilinear",
+    ))
+
+
+# Só entram fotos com licença aberta: a de cada uma está em data/README.md.
+CIRCUITS = {
+    "catalunya": Circuit(
+        photo=_map_service("https://geoserveis.icgc.cat/servei/catalunya/orto-territorial/wms", "ortofoto_25cm_color_2025"),
+        pixel=0.2, credit="ICGC, ortofoto de Catalunya 2025, CC BY 4.0", relation=284540, line=(41.570983, 2.262023), tum="Catalunya",
+    ),
+    "imola": Circuit(
+        photo=_map_service("https://servizigis.regione.emilia-romagna.it/wms/RER2022_RGB", "RER2022_RGB"),
+        pixel=0.2, credit="Regione Emilia-Romagna, ortofoto RER 2022, CC BY 4.0",
+        relation=9291096, skip=(176764793, 1025616646, 1025616647),  # a chicane antiga
+        # É a linha de largada: em 2025, o primeiro do grid parou 5 m atrás dela. São 218 m até a de chegada porque é o
+        # que falta à distância oficial da prova para ter 63 voltas inteiras.
+        line=(44.344049, 11.716696), finish_before=218.0,
+    ),
+    "miami": Circuit(
+        photo=_planetary_computer("fl_m_2508007_nw_17_030_20251117"),
+        pixel=0.2, credit="USDA, NAIP 2025, dominio publico",
+        ways=(1485453197, 1017340351, 1485453204, 1472684485, 1485453202, 1485453200, 1472686141),
+        line=(25.959802, -80.238696),
+    ),
+}
+
+# As bordas lidas a olho na foto ampliada, onde o programa se engana: ao lado de um muro, por exemplo, ele pega o topo
+# branco dele. De cada trecho, o lado e os pontos (latitude e longitude), na ordem da volta.
+READINGS: dict[str, list[dict]] = json.loads((Path(__file__).parent / "edge_readings.json").read_text(encoding="utf-8"))
+
+_TUM = "https://raw.githubusercontent.com/TUMFTM/racetrack-database/e59595d1f3573b30d1ded6a08984935b957688e0/tracks"
 
 _TILE = 200.0  # lado de cada foto (m)
-_PIXEL = 0.2  # (m)
 _REACH = 20.0  # quanto a faixa vai para cada lado do OpenStreetMap (m)
 _ALONG, _ACROSS = 0.5, 0.1  # passos da faixa (m)
 _NARROWEST, _WIDEST = 3.0, 12.0  # do meio do asfalto até uma borda (m)
@@ -41,8 +101,8 @@ _SPACING = 5.0  # entre os pontos do CSV, como nos arquivos da TUM (m)
 class Photos:
     """As fotos ao longo da pista, em metros a partir de `origin` (latitude e longitude)."""
 
-    def __init__(self, name: str, origin: tuple[float, float]):
-        self.name, self.origin = name, origin
+    def __init__(self, name: str, circuit: Circuit, origin: tuple[float, float]):
+        self.name, self.circuit, self.origin = name, circuit, origin
         self.north, self.east = metres_per_degree(origin[0])
         self.tiles: dict[tuple[int, int], np.ndarray] = {}
 
@@ -51,19 +111,18 @@ class Photos:
 
     def _tile(self, key: tuple[int, int]) -> np.ndarray:
         west, south = key[0] * _TILE, key[1] * _TILE
-        box = [
+        box = (
             self.origin[0] + south / self.north, self.origin[1] + west / self.east,
             self.origin[0] + (south + _TILE) / self.north, self.origin[1] + (west + _TILE) / self.east,
-        ]
-        size, file = round(_TILE / _PIXEL), f"{self.name}_photos/{key[0]}_{key[1]}.bmp"
-        content = download(file, _PHOTOS, params=dict(
-            service="WMS", version="1.3.0", request="GetMap", layers=_LAYER, styles="", crs="EPSG:4326",
-            bbox=",".join(f"{value:.9f}" for value in box), width=size, height=size, format="image/bmp",
-        ))
+        )
+        url, params = self.circuit.photo(box, round(_TILE / self.circuit.pixel))
+        # O endereço entra no nome: a foto guardada de um ano não passa por uma de outro.
+        file = f"{self.name}_photos/{hashlib.sha256(repr((url, params)).encode()).hexdigest()[:16]}"
+        content = download(file, url, params=params)
         try:
-            return read_bitmap(content)
-        except ValueError:
-            (CACHE_DIR / "maps" / file).unlink()  # veio um aviso de erro: a próxima vez pede de novo
+            return np.asarray(Image.open(io.BytesIO(content)).convert("RGB"))[::-1]  # a primeira linha é a do sul
+        except OSError:
+            (CACHE_DIR / "maps" / file).unlink()  # veio um aviso de erro ou meia foto: a próxima vez pede de novo
             raise
 
     def at(self, points: np.ndarray) -> np.ndarray:
@@ -76,21 +135,10 @@ class Photos:
         for key in set(zip(column.ravel().tolist(), row.ravel().tolist())):
             here = (column == key[0]) & (row == key[1])
             tile = self.tiles[key]
-            x = ((points.real[here] - key[0] * _TILE) / _PIXEL).astype(int)
-            y = ((points.imag[here] - key[1] * _TILE) / _PIXEL).astype(int)
+            x = ((points.real[here] - key[0] * _TILE) / self.circuit.pixel).astype(int)
+            y = ((points.imag[here] - key[1] * _TILE) / self.circuit.pixel).astype(int)
             colors[here] = tile[np.minimum(y, len(tile) - 1), np.minimum(x, len(tile) - 1)]
         return colors
-
-
-def read_bitmap(content: bytes) -> np.ndarray:
-    """Um BMP de 24 bits sem compressão: a primeira linha é a de baixo, isto é, a do sul."""
-    number = lambda at, size: int.from_bytes(content[at:at + size], "little", signed=True)
-    width, height = number(18, 4), number(22, 4)
-    if content[:2] != b"BM" or number(28, 2) != 24 or number(30, 4) != 0 or height < 0:
-        raise ValueError("a foto não veio no formato esperado")
-    line = (3 * width + 3) // 4 * 4
-    pixels = np.frombuffer(content, np.uint8, line * height, number(10, 4)).reshape(height, line)
-    return pixels[:, : 3 * width].reshape(height, width, 3)[:, :, ::-1]
 
 
 def _follow(score: np.ndarray, step_cost: float) -> np.ndarray:
@@ -143,9 +191,9 @@ def find_edges(strip: np.ndarray, offsets: np.ndarray) -> list[tuple[np.ndarray,
 
     from_middle = offsets - middle
     inner = np.abs(from_middle) < 2.5
-    road_tone = np.stack([np.median(row[mask], axis=0) for row, mask in zip(tone, inner)])[:, None, :]
+    asphalt = np.stack([np.median(row[mask], axis=0) for row, mask in zip(tone, inner)])[:, None, :]
     road_light = np.array([np.median(row[mask]) for row, mask in zip(light, inner)])[:, None]
-    not_road = (np.abs(tone - road_tone).max(axis=2) > 0.04) | (light > 1.35 * road_light + 10.0)
+    not_road = (np.abs(tone - asphalt).max(axis=2) > 0.04) | (light > 1.35 * road_light + 10.0)
 
     line = around(light, -0.1, 0.1)
     rows = np.arange(len(strip))
@@ -197,34 +245,65 @@ def unroll(line: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return base, -1j * ahead / np.abs(ahead)
 
 
-def measure(name: str, osm: dict, skip: tuple[int, ...], start_line: tuple[float, float], finish_to_start: float) -> np.ndarray:
+def put_reading(edge: np.ndarray, seen: np.ndarray, base: np.ndarray, right: np.ndarray, points: np.ndarray) -> None:
+    """Põe em `edge` a borda que passa por `points` (em metros, na ordem da volta)."""
+    nearest = np.abs(base[:, None] - points).argmin(axis=0)
+    aside = ((points - base[nearest]) * np.conj(right[nearest])).real
+    nearest = np.unwrap(nearest, period=len(base)).round().astype(int)
+    if (np.diff(nearest) <= 0).any() or np.abs(aside).max() > _REACH:
+        raise ValueError("os pontos de uma borda lida a olho estão fora da pista ou fora da ordem da volta")
+    where = np.arange(nearest[0], nearest[-1] + 1)
+    edge[where % len(base)] = np.interp(where, nearest, aside)
+    seen[where % len(base)] = True
+
+
+def lay_over(line: np.ndarray, track: Track) -> np.ndarray:
+    """Gira e desloca a volta `line` até ela cair sobre `track`, sem mudar a forma dela."""
+    closed = np.append(line, line[0])
+    travelled = np.concatenate(([0.0], np.cumsum(np.abs(np.diff(closed)))))
+    lap = SimpleNamespace(position_time=travelled / travelled[-1], position=np.column_stack([closed.real, closed.imag]), lap_time=1.0)
+    return fit_to_track(track, lap)[0][:-1]
+
+
+def measure(name: str, circuit: Circuit, osm: dict) -> np.ndarray:
     """O mapa da pista, a partir da chegada: uma linha por ponto, [x, y, largura à direita, largura à esquerda]."""
-    lat, lon = circuit_nodes(osm, skip)
-    photos = Photos(name, (float(lat.mean()), float(lon.mean())))
+    lat, lon = circuit_nodes(osm, circuit.skip)
+    photos = Photos(name, circuit, (float(lat.mean()), float(lon.mean())))
     base, right = unroll(photos.to_metres(lat, lon))
     offsets = np.arange(-round(_REACH / _ACROSS), round(_REACH / _ACROSS) + 1) * _ACROSS
     found = find_edges(photos.at(base[:, None] + offsets * right[:, None]), offsets)
     left_seen, right_seen = (round(100 * seen.mean()) for _, seen in found)
     print(f"  linha branca visível em {left_seen}% da volta à esquerda e {right_seen}% à direita")
+    for reading in READINGS.get(name, []):
+        put_reading(*found[reading["side"] == "right"], base, right, photos.to_metres(*np.transpose(reading["points"])))
     first, last = (gaussian_filter1d(bridge(edge, seen), 4.0 / _ALONG, mode="wrap") for edge, seen in found)
 
     center, half = base + right * (first + last) / 2.0, (last - first) / 2.0
     travelled = np.concatenate(([0.0], np.cumsum(np.abs(np.diff(np.append(center, center[0]))))))
     length = travelled[-1]
-    finish = travelled[np.abs(center - photos.to_metres(*start_line)).argmin()] - finish_to_start
+    finish = travelled[np.abs(center - photos.to_metres(*circuit.line)).argmin()] - circuit.finish_before
     at = finish + np.linspace(0.0, length, round(length / _SPACING), endpoint=False)
     center, half = (np.interp(at, travelled[:-1], values, period=length) for values in (center, half))
     return np.column_stack([center.real, center.imag, half, half])
 
 
 def main() -> None:
-    points = measure("imola", download_circuit("imola", IMOLA), OLD_CHICANE, START_LINE, FINISH_TO_START)
-    path = ROOT / "data" / "tracks" / "imola.csv"
-    lines = [_CREDIT, "# x_m,y_m,w_tr_right_m,w_tr_left_m", *("{:.3f},{:.3f},{:.3f},{:.3f}".format(*point) for point in points)]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    width = 2.0 * points[:, 2]
-    print(path)
-    print(f"  {build_track(*points.T).length:.0f} m de comprimento, de {width.min():.1f} a {width.max():.1f} m de largura")
+    for name in sys.argv[1:] or CIRCUITS:
+        circuit = CIRCUITS[name]
+        points = measure(name, circuit, download_circuit(name, circuit.relation, circuit.ways))
+        if circuit.tum:
+            original = download(f"{name}.csv", f"{_TUM}/{circuit.tum}.csv").decode("utf-8")
+            center = lay_over(points[:, 0] + 1j * points[:, 1], build_track(*load_track_csv(io.StringIO(original))))
+            points[:, :2] = np.column_stack([center.real, center.imag])
+        path = ROOT / "data" / "tracks" / f"{name}.csv"
+        lines = [
+            f"# (c) OpenStreetMap contributors, ODbL 1.0; bordas: {circuit.credit}", "# x_m,y_m,w_tr_right_m,w_tr_left_m",
+            *("{:.3f},{:.3f},{:.3f},{:.3f}".format(*point) for point in points),
+        ]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        width = 2.0 * points[:, 2]
+        print(path)
+        print(f"  {build_track(*points.T).length:.0f} m de comprimento, de {width.min():.1f} a {width.max():.1f} m de largura")
 
 
 if __name__ == "__main__":

@@ -6,14 +6,14 @@ avisos.
 
 | Arquivo | Origem | Licença |
 |---|---|---|
-| `tracks/*.csv`, menos Ímola | TUM, a partir do OpenStreetMap | LGPL-3.0 e ODbL 1.0 |
-| `tracks/imola.csv` | OpenStreetMap e fotos da Regione Emilia-Romagna | ODbL 1.0, com o crédito das fotos (CC BY 4.0) |
+| `tracks/*.csv`, menos os três abaixo | TUM, a partir do OpenStreetMap | LGPL-3.0 e ODbL 1.0 |
+| `tracks/catalunya.csv`, `imola.csv` e `miami.csv` | OpenStreetMap e fotos aéreas abertas | ODbL 1.0, com o crédito das fotos |
 | `track_altitudes.json` | Copernicus DEM, pela Open-Meteo | Licença do Copernicus DEM e CC BY 4.0 |
 | `official_sectors.json`, `track_grip.json`, `race.json` | Medidas deste projeto, com dados da OpenF1 | CC BY-NC-SA 4.0: **só para uso não comercial** |
 
 ## Pistas
 
-Os arquivos, menos o de Ímola, são cópias, sem mudança no conteúdo e com uma exceção (Barcelona, abaixo), dos de
+Os arquivos, menos os de Barcelona, Ímola e Miami, são cópias, sem mudança no conteúdo, dos de
 [TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database) (commit `e59595d`, de 18/09/2021), da Universidade
 Técnica de Munique. Só os nomes mudaram: aqui são em minúsculas, e `IMS.csv` virou `indianapolis.csv`.
 
@@ -23,14 +23,18 @@ Técnica de Munique. Só os nomes mudaram: aqui são em minúsculas, e `IMS.csv`
   [openstreetmap.org/copyright](https://www.openstreetmap.org/copyright). O crédito também aparece no mapa da
   página. Quem publicar uma versão modificada destas linhas precisa usar a mesma licença.
 - **Larguras:** a TUM as mediu em imagens de satélite.
-- **Barcelona foi modificada por este projeto** em 30/12/2026. Em `catalunya.csv`, dois trechos seguem o circuito de hoje, tirado
-  direto do OpenStreetMap (relação 284540), e a largura deles é uma estimativa. As outras linhas são as da TUM. O arquivo segue
-  as mesmas licenças, e `validation/osm_map.py` é o programa que o gera.
-- **Ímola foi feita por este projeto** em 30/12/2026, e não tem dados da TUM. O OpenStreetMap (relação 9291096) diz por onde a pista
-  passa, e o arquivo segue a ODbL. O meio e as larguras foram medidos na "Ortofoto RER 2022 RGB", da Regione Emilia-Romagna, publicada
-  no [geoportal da região](https://geoportale.regione.emilia-romagna.it/catalogo/dati-cartografici/cartografia-di-base/immagini/layer-10)
-  sob a [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). As fotos não estão no repositório: `validation/photo_map.py`, que
-  gera o arquivo, as baixa.
+
+### Pistas medidas em fotos
+
+Os mapas de Barcelona, Ímola e Miami foram feitos por este projeto em 30/12/2026, por `validation/photo_map.py`, e não têm larguras nem linhas da
+TUM; o de Barcelona só foi posto nas coordenadas do mapa antigo. O OpenStreetMap diz por onde a pista passa, e os arquivos seguem a ODbL. O
+meio e as larguras foram medidos nestas fotos aéreas, que não estão no repositório: o programa as baixa.
+
+| Arquivo | OpenStreetMap | Foto | Licença da foto |
+|---|---|---|---|
+| `catalunya.csv` | relação 284540 | [Ortofoto de Catalunya de 25 cm, 2025](https://www.icgc.cat/en/Geoinformation-and-Maps/Data-and-products/Image/Territorial-Orthophoto), do Institut Cartogràfic i Geològic de Catalunya (ICGC) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `imola.csv` | relação 9291096 | [Ortofoto RER 2022 RGB](https://geoportale.regione.emilia-romagna.it/catalogo/dati-cartografici/cartografia-di-base/immagini/layer-10), da Regione Emilia-Romagna | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `miami.csv` | sete trechos, listados no programa | NAIP de 17/11/2025, do U.S. Department of Agriculture, Farm Service Agency, pelo [Planetary Computer](https://planetarycomputer.microsoft.com/dataset/naip) | [Domínio público](https://www.fpacbc.usda.gov/geospatial-services/customer-services) |
 
 ## Altitudes
 
