@@ -26,6 +26,9 @@ MASS = 808.0
 V_MAX = 100.0
 WIDTH = 2.0  # máximo do regulamento de 2025 (m)
 KERB_USE = 1.0  # meio carro por cima da zebra: aproxima o modelo das voltas reais
+# Barcelona fica fora do ajuste: a largura dos trechos refeitos é estimada (validation/osm_map.py). Assim,
+# ela também serve de conferência.
+LEFT_OUT = ("catalunya",)
 # O ajuste do grip depende da linha, que depende do grip.
 ITERATIONS = 4
 
@@ -157,7 +160,7 @@ nova. Positivo: o modelo é mais lento que a pole.
 def main() -> None:
     download_missing()
     with ProcessPoolExecutor() as pool:
-        used = [real for real in all_real_laps(pool) if real.usable]
+        used = [real for real in all_real_laps(pool) if real.usable and real.name not in LEFT_OUT]
         # O último grupo tem todas as pistas; cada um dos outros deixa uma de fora.
         groups = [[other for other in used if other is not real] for real in used] + [used]
         *held_out, final = calibrate(groups, pool)

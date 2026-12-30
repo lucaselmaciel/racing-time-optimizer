@@ -464,6 +464,26 @@ def test_reload_brings_the_screen_back(page):
     assert screen() == before
 
 
+def test_a_new_map_forgets_the_points_of_the_old_one(page):
+    page.mouse.dblclick(*control_point(page, 5))
+    expect(page.locator("#stat-points")).to_have_text("23")
+    page.evaluate("saveScreen()")
+    page.reload()
+    wait_for_lap(page)
+    expect(page.locator("#stat-points")).to_have_text("23")
+    # A pista mudou de comprimento desde então: vale o traçado salvo.
+    page.evaluate("""() => {
+        const screen = readScreen();
+        screen.line.trackLength += 15;
+        localStorage.setItem(SCREEN_KEY, JSON.stringify(screen));
+        screenIsReady = false;
+        clearTimeout(screenTimer);
+    }""")
+    page.reload()
+    wait_for_lap(page)
+    expect(page.locator("#stat-points")).to_have_text("24")
+
+
 def test_never_remembers_a_track_that_is_still_loading(page):
     held = []
     page.route("**/api/trajectories*", held.append)

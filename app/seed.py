@@ -11,6 +11,7 @@ from engine.vehicle import DEFAULT_WIDTH
 
 from app import models, services
 from app.db import Base, SessionLocal, engine
+from app.map_update import is_outdated, replace_map
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "tracks"
 
@@ -218,10 +219,15 @@ def seed() -> None:
     try:
         for csv_path in sorted(DATA_DIR.glob("*.csv")):
             name = csv_path.stem.replace("_", " ").title()
-            if db.scalar(select(models.Track).where(models.Track.name == name)):
+            data = np.genfromtxt(csv_path, delimiter=",", comments="#")
+            known = db.scalar(select(models.Track).where(models.Track.name == name))
+            if known is not None and is_outdated(known):
+                backup = replace_map(db, known, data[:, :4].tolist())
+                print(f"pista atualizada para o traçado de hoje: {name} (cópia do mapa e dos traçados de antes em {backup})")
+                continue
+            if known is not None:
                 print(f"pista já existe: {name}")
                 continue
-            data = np.genfromtxt(csv_path, delimiter=",", comments="#")
             track_row = models.Track(name=name, points=data[:, :4].tolist())
             db.add(track_row)
             db.flush()

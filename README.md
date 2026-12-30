@@ -98,9 +98,9 @@ que o cálculo leva em conta.
 
 ## Quanto dá para confiar nos tempos
 
-O modelo foi comparado com as voltas da pole de F1 de 2025 em 11 pistas. A "Fórmula 1 2025", calibrada com elas, erra
-1,7% no tempo de volta, em média, e 1,9% em pistas fora do ajuste. Com a aderência medida em cada pista, o erro nas
-poles de 2024, descontado o nível dos carros daquele ano, cai de 1,9% para 0,6%. Na chuva, a perda de grip
+O modelo foi comparado com as voltas da pole de F1 de 2025 em 12 pistas. A "Fórmula 1 2025", calibrada com 11 delas, erra
+1,6% no tempo de volta, em média, e 1,9% em pistas fora do ajuste. Com a aderência medida em cada pista, o erro nas
+poles de 2024, descontado o nível dos carros daquele ano, cai de 1,7% para 0,7%. Na chuva, a perda de grip
 vem de 16 voltas de F1 com pneu de chuva. Os outros veículos têm parâmetros aproximados. Conclusões e método em [docs/telemetria](docs/telemetria/README.md).
 
 ## Pistas e veículos
@@ -113,6 +113,10 @@ Fórmula 4, GT, Stock Car Brasil, TCR, MotoGP, kart e dois carros de rua.
 Para adicionar outra pista, coloque um CSV no formato TUM (`x_m, y_m, w_tr_right_m, w_tr_left_m`) em `data/tracks/`, a
 altitude dela em `data/track_altitudes.json` (sem isso, vale o nível do mar) e rode `python -m app.seed` de novo: as
 pistas já cadastradas e o que você salvou não mudam.
+
+**Barcelona** está com o traçado de hoje, refeito com o OpenStreetMap. **Melbourne** e **Yas Marina** ainda são os circuitos de
+antes das reformas. Quem já usava o app recebe o mapa novo de Barcelona no próximo `make dev`: os traçados salvos nela passam
+para ele, sem os pontos dos trechos que mudaram, e uma cópia de como tudo estava fica em `data/backups/`.
 
 ## Como o projeto é organizado
 

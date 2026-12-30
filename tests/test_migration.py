@@ -10,18 +10,20 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, make_url, text
 from sqlalchemy.orm import sessionmaker
 
-from app import services
+from app import map_update, seed, services
 from app.config import settings
 from app.db import get_db
 from app.main import app
 from app.seed import DATA_DIR, VEHICLES
 from engine import load_track_csv
 from engine.vehicle import DEFAULT_WIDTH
+from test_map_update import BEFORE, LINE, NEW, OLD, TODAY
 
 ROOT = Path(__file__).resolve().parent.parent
 TABLES = ("tracks", "vehicles", "trajectories")
@@ -182,6 +184,39 @@ def test_seeding_again_changes_nothing(upgraded):
     before = {table: rows(engine, table) for table in TABLES}
     run_seed(engine)
     assert {table: rows(engine, table) for table in TABLES} == before
+
+
+def test_an_outdated_map_is_replaced_with_its_lines(new_database, monkeypatch, tmp_path):
+    engine = new_database()
+    run_seed(engine)
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE tracks SET points = CAST(:points AS JSONB) WHERE name = 'Norisring'"),
+                           dict(points=json.dumps(BEFORE.tolist())))
+        track_id = connection.execute(text("SELECT id FROM tracks WHERE name = 'Norisring'")).scalar_one()
+        insert(connection, "trajectories", name="minha linha", track_id=track_id, control_points=json.dumps(LINE))
+
+    def stored():
+        everything = {row["name"]: row for table in TABLES for row in rows(engine, table)}
+        changed = {name: everything.pop(name) for name in ("Norisring", "Norisring — center line", "minha linha")}
+        return changed, everything
+
+    _, others = stored()
+    # No mesmo processo, para o seed reconhecer o mapa antigo de mentira. Ele o acha pelos números que voltam do JSONB.
+    for name, value in dict(engine=engine, SessionLocal=sessionmaker(bind=engine, expire_on_commit=False)).items():
+        monkeypatch.setattr(seed, name, value)
+    monkeypatch.setattr(map_update, "REPLACED_MAPS", {"Norisring": map_update.map_fingerprint(BEFORE.tolist())})
+    monkeypatch.setattr(map_update, "BACKUP_DIR", tmp_path)
+    services._track_cache.clear()
+    seed.seed()
+    services._track_cache.clear()
+
+    changed, after = stored()
+    assert after == others
+    assert np.allclose(changed["Norisring"]["points"], TODAY)
+    assert changed["minha linha"]["control_points"] == map_update.move_points(OLD, NEW, LINE)
+    (backup,) = tmp_path.iterdir()
+    saved = json.loads(backup.read_text(encoding="utf-8"))
+    assert saved["points"] == BEFORE.tolist() and LINE in [line["control_points"] for line in saved["trajectories"]]
 
 
 def test_api_works_on_the_database(client):

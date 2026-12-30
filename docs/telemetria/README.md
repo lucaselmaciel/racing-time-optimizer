@@ -1,14 +1,14 @@
 # Validação com telemetria real
 
-O modelo foi comparado com as voltas da pole de 2025 em 11 pistas, com dois veículos do projeto, cada um no traçado
-otimizado para ele. Conclusões de 28/12/2026; os números completos estão em [resultados.md](resultados.md).
+O modelo foi comparado com as voltas da pole de 2025 em 12 pistas, com dois veículos do projeto, cada um no traçado
+otimizado para ele. Conclusões de 30/12/2026; os números completos estão em [resultados.md](resultados.md).
 
 ## Conclusões
 
-1. **A "Fórmula (alto grip)" é 5,9% mais lenta que a pole, em média.** Os parâmetros dela são aproximados. O principal
-   motivo é o grip em curva: ela perde de 12% a 21% nas curvas, em todas as faixas de velocidade.
-2. **A "Fórmula 1 2025", calibrada com essas voltas, erra 1,7% em média**, para mais ou para menos. Numa pista que ficou
-   de fora do ajuste, o erro médio é de 1,9% ([calibracao.md](calibracao.md)).
+1. **A "Fórmula (alto grip)" é 6,0% mais lenta que a pole, em média.** Os parâmetros dela são aproximados. O principal
+   motivo é o grip em curva: ela perde de 12% a 23% nas curvas, em todas as faixas de velocidade.
+2. **A "Fórmula 1 2025", calibrada com 11 dessas voltas, erra 1,6% em média**, para mais ou para menos. Numa pista que ficou
+   de fora do ajuste, o erro médio é de 1,9% ([calibracao.md](calibracao.md)). Em Barcelona, que nunca entrou nele, é de −0,5%.
 3. **O que sobra depende da pista.** O modelo é lento em Spielberg (+4,3%) e Montreal (+2,6%) e rápido em Sakhir
    (−2,7%) e em Interlagos (−1,5%).
 4. **A freada real tem um teto.** Acima de uns 220 km/h ela para de crescer, perto de 45 m/s² com o arrasto. Por isso o
@@ -21,10 +21,10 @@ otimizado para ele. Conclusões de 28/12/2026; os números completos estão em [
    descida (correlação de −0,13, já sem o erro médio de cada pista). A conta usa só o desnível entre o começo e o fim do
    setor.
 7. **O que sobra é da pista, e se repete de um ano para o outro.** Por isso cada uma ganhou uma aderência, ajustada só com a
-   pole de 2025. Ela derruba o erro na volta de 1,9% para 0,6% nas poles de 2024, e de 2,1% para 1,0% nas de 2023, que não
+   pole de 2025. Ela derruba o erro na volta de 1,7% para 0,7% nas poles de 2024, e de 2,1% para 1,0% nas de 2023, que não
    entram no ajuste. Os números estão em [aderencia.md](aderencia.md).
 8. **O modelo sabe quais pistas pedem mais asa.** A ordem das asas ideais que ele calcula acompanha a do arrasto que as
-   equipes usaram em 2025 (correlação de 0,74) e a da nota de downforce da Pirelli (0,76). Os números estão em
+   equipes usaram em 2025 (correlação de 0,72) e a da nota de downforce da Pirelli (0,74). Os números estão em
    [asa.md](asa.md).
 9. **A chuva tira 26% do grip com pneu intermediário e 41% com pneu de chuva.** Um número só, para curva, freada e tração,
    basta: o erro por setor é de 1,8% e 2,5%. Os números estão em [chuva.md](chuva.md).
@@ -41,13 +41,13 @@ otimizado para ele. Conclusões de 28/12/2026; os números completos estão em [
 - A volta real está em outro sistema de coordenadas. Ela é girada e deslocada até cair sobre a pista do projeto, e a
   velocidade é lida na mesma posição da linha central usada pelo modelo.
 - Se a volta real passa mais de 6 m da borda do mapa em algum ponto, a pista sai da comparação. Isso separa sozinho
-  os circuitos que mudaram de traçado (Barcelona, Melbourne e Yas Marina) e os que diferem do mapa em algum trecho
+  os circuitos que mudaram de traçado (Melbourne e Yas Marina) e os que diferem do mapa em algum trecho
   (Shanghai e Zandvoort). Nas pistas aceitas, o máximo é de uns 4 m, dentro do erro de posição.
 
 ## Como os setores oficiais foram localizados
 
 A OpenF1 dá o tempo de cada setor, mas não onde ele termina. `validation/sectors.py` lê na telemetria a posição do carro
-naquele instante e grava o resultado em `data/official_sectors.json`, que a aplicação usa nessas 11 pistas.
+naquele instante e grava o resultado em `data/official_sectors.json`, que a aplicação usa nessas 12 pistas.
 
 - **Os relógios não batem.** O da volta está 0,56 s atrasado em relação ao da telemetria. O valor vem da velocidade oficial
   no fim dos setores 1 e 2: com ele, o erro médio nas 32 medidas cai de 8,6 para 1,4 km/h. Sem a correção, as divisas
@@ -64,7 +64,7 @@ naquele instante e grava o resultado em `data/official_sectors.json`, que a apli
 
 ## A volta da pole na aplicação
 
-`python -m validation.poles` monta a volta real de cada uma das 11 pistas em `data/telemetry/poles/`, e a tela passa a
+`python -m validation.poles` monta a volta real de cada uma das 12 pistas em `data/telemetry/poles/`, e a tela passa a
 oferecê-la em "Comparar com".
 
 - **Tempo e velocidade são os medidos.** O tempo em cada setor sai igual ao oficial, com diferença de até 0,014 s.
@@ -74,6 +74,26 @@ oferecê-la em "Comparar com".
 - **As voltas ficam fora do Git, e também dos gráficos daqui.** A OpenF1 libera os dados para uso não comercial, mas não é
   dona deles e não dá permissão explícita para republicá-los. Só entram no repositório medidas tiradas deles, também para uso
   não comercial ([data/README.md](../../data/README.md)).
+
+## O mapa novo de Barcelona
+
+O mapa da TUM é de antes das reformas: tinha a chicane do fim da volta e a curva 10 antiga, e a pole passava 37 m fora dele.
+`validation/osm_map.py` refaz só esses dois trechos, com a linha do OpenStreetMap. Os critérios foram fixados antes de medir, e
+Spielberg, que já tem um mapa bom, serviu de controle.
+
+| Critério | Barcelona | Melbourne | Yas Marina |
+| --- | ---: | ---: | ---: |
+| Comprimento a até 0,5% do oficial | +0,2% | **+0,6%** | +0,2% |
+| Distância para o nosso mapa onde nada mudou, em 95% da pista: até 4 m | 2,0 m | 2,9 m | **4,2 m** |
+| A pole passa da borda em até 6 m | 1,3 m | 5,0 m | **6,1 m** |
+| Erro no tempo da "Fórmula 1 2025": de −2,7% a +4,3% | −0,5% | +2,9% | +3,3% |
+
+- **Só Barcelona passou.** Em Melbourne, a volta usa ruas do parque, e o OpenStreetMap mostra a esquina da rua na curva do km 1,9: o
+  modelo faria 125 km/h onde a pole passou a 242. Em Yas Marina faltou muito pouco: perto do km 4,5, a volta real ainda passa de 5 a 6 m da borda.
+- **A largura dos trechos novos é estimada**, de 13 a 14 m no primeiro e perto de 11 m no segundo, a mesma das pontas. Por isso Barcelona
+  não entra na calibração do carro.
+- **A pole de 2024 confirma o mapa.** Ela não entra em ajuste nenhum, e o modelo erra 0,7% nela.
+- **O grip na chuva foi medido antes** e não usa voltas em Barcelona.
 
 ## Aderência de cada pista
 
@@ -180,11 +200,12 @@ uma parada. A ideia era prever a estratégia. Os quatro critérios foram fixados
 - O grip real é estimado supondo que o piloto usa o mesmo raio de curva do modelo.
 - Dois ajustes bem diferentes de grip e downforce dão o mesmo erro no tempo de volta, então as voltas não definem bem
   esses dois valores separados.
-- São 11 voltas, uma por pista e de uma só temporada.
+- São 12 voltas, uma por pista e de uma só temporada.
 
 ## Como refazer
 
 ```powershell
+.\.venv\Scripts\python -m validation.osm_map     # refaz o mapa de Barcelona
 .\.venv\Scripts\python -m validation.calibrate   # ajusta o veículo e gera calibracao.md (cerca de 1 minuto)
 .\.venv\Scripts\python -m validation.sectors     # localiza os setores oficiais (cerca de 10 segundos)
 .\.venv\Scripts\python -m validation.grip        # mede a aderência das pistas; depende do veículo em app/seed.py
