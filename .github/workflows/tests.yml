@@ -13,6 +13,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# A regra de proteção da main cita as verificações pelo nome (GitHub: Settings > Rules > Rulesets). Ao mudar um
+# `name` ou uma `matrix` daqui, mude também lá: senão, o merge fica esperando um nome que não existe mais.
 jobs:
   python:
     name: Python ${{ matrix.python }}
