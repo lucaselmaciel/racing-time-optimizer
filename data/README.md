@@ -6,13 +6,14 @@ avisos.
 
 | Arquivo | Origem | Licença |
 |---|---|---|
-| `tracks/*.csv` | TUM, a partir do OpenStreetMap | LGPL-3.0 e ODbL 1.0 |
+| `tracks/*.csv`, menos Ímola | TUM, a partir do OpenStreetMap | LGPL-3.0 e ODbL 1.0 |
+| `tracks/imola.csv` | OpenStreetMap e fotos da Regione Emilia-Romagna | ODbL 1.0, com o crédito das fotos (CC BY 4.0) |
 | `track_altitudes.json` | Copernicus DEM, pela Open-Meteo | Licença do Copernicus DEM e CC BY 4.0 |
 | `official_sectors.json`, `track_grip.json`, `race.json` | Medidas deste projeto, com dados da OpenF1 | CC BY-NC-SA 4.0: **só para uso não comercial** |
 
 ## Pistas
 
-Os arquivos são cópias, sem mudança no conteúdo e com uma exceção (Barcelona, abaixo), dos de
+Os arquivos, menos o de Ímola, são cópias, sem mudança no conteúdo e com uma exceção (Barcelona, abaixo), dos de
 [TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database) (commit `e59595d`, de 18/09/2021), da Universidade
 Técnica de Munique. Só os nomes mudaram: aqui são em minúsculas, e `IMS.csv` virou `indianapolis.csv`.
 
@@ -25,6 +26,11 @@ Técnica de Munique. Só os nomes mudaram: aqui são em minúsculas, e `IMS.csv`
 - **Barcelona foi modificada por este projeto** em 30/12/2026. Em `catalunya.csv`, dois trechos seguem o circuito de hoje, tirado
   direto do OpenStreetMap (relação 284540), e a largura deles é uma estimativa. As outras linhas são as da TUM. O arquivo segue
   as mesmas licenças, e `validation/osm_map.py` é o programa que o gera.
+- **Ímola foi feita por este projeto** em 30/12/2026, e não tem dados da TUM. O OpenStreetMap (relação 9291096) diz por onde a pista
+  passa, e o arquivo segue a ODbL. O meio e as larguras foram medidos na "Ortofoto RER 2022 RGB", da Regione Emilia-Romagna, publicada
+  no [geoportal da região](https://geoportale.regione.emilia-romagna.it/catalogo/dati-cartografici/cartografia-di-base/immagini/layer-10)
+  sob a [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). As fotos não estão no repositório: `validation/photo_map.py`, que
+  gera o arquivo, as baixa.
 
 ## Altitudes
 

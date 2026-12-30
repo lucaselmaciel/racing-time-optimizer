@@ -36,38 +36,53 @@ _SPACING = 5.0  # entre os pontos novos, como nos arquivos da TUM (m)
 _NODE_ERROR = 0.3  # quanto a linha suave pode se afastar dos pontos do OpenStreetMap, em média (m)
 
 
-def _download(name: str) -> tuple[str, dict]:
-    """O CSV da TUM e o circuito no OpenStreetMap, guardados fora do Git."""
-    tum, relation = MAPS[name]
+def download(file: str, url: str, **request) -> bytes:
+    """O conteúdo de `url`, guardado fora do Git na primeira vez."""
+    path = CACHE_DIR / "maps" / file
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        method = "POST" if "data" in request else "GET"
+        response = httpx.request(method, url, timeout=60.0, headers={"User-Agent": "track-map-update/1.0"}, **request)
+        response.raise_for_status()
+        path.write_bytes(response.content)
+    return path.read_bytes()
+
+
+def download_circuit(name: str, relation: int) -> dict:
+    """O circuito no OpenStreetMap: uma relação com os trechos dele."""
     query = f"[out:json][timeout:50];rel({relation});out body;way(r);out body;node(w);out skel qt;"
-    folder = CACHE_DIR / "maps"
-    folder.mkdir(parents=True, exist_ok=True)
-    texts = []
-    for file, method, url, data in (
-        (f"{name}.csv", "GET", f"{_TUM}/{tum}.csv", None), (f"{name}_osm.json", "POST", _OVERPASS, {"data": query}),
-    ):
-        path = folder / file
-        if not path.exists():
-            response = httpx.request(method, url, data=data, timeout=60.0, headers={"User-Agent": "track-map-update/1.0"})
-            response.raise_for_status()
-            path.write_text(response.text, encoding="utf-8")
-        texts.append(path.read_text(encoding="utf-8"))
-    return texts[0], json.loads(texts[1])
+    return json.loads(download(f"{name}_osm.json", _OVERPASS, data={"data": query}))
+
+
+def circuit_nodes(osm: dict, skip: tuple[int, ...] = ()) -> tuple[np.ndarray, np.ndarray]:
+    """Latitude e longitude dos pontos da volta, no sentido da corrida, sem os boxes nem os trechos em `skip`."""
+    elements = {(element["type"], element["id"]): element for element in osm["elements"]}
+    relation = next(element for element in osm["elements"] if element["type"] == "relation")
+    members = [m["ref"] for m in relation["members"] if m["type"] == "way" and not m["role"] and m["ref"] not in skip]
+    # Cada trecho está no sentido da corrida, mas a lista deles pode estar em qualquer ordem.
+    ways = [elements["way", member]["nodes"] for member in members]
+    after = {way[0]: way for way in ways}
+    lap = ways[:1]
+    closed = lambda: lap[-1][-1] == lap[0][0]
+    while not closed() and lap[-1][-1] in after and len(lap) < len(ways):
+        lap.append(after[lap[-1][-1]])
+    if not closed() or len(lap) < len(ways):
+        raise ValueError("os trechos do circuito não fecham uma volta")
+    nodes = [elements["node", node] for way in lap for node in way[:-1]]
+    return tuple(np.array([(node["lat"], node["lon"]) for node in nodes]).T)
+
+
+def metres_per_degree(lat: float) -> tuple[float, float]:
+    """Para o norte e para o leste, no elipsoide WGS84."""
+    phi = np.radians(lat)
+    return (111132.954 - 559.822 * np.cos(2 * phi) + 1.175 * np.cos(4 * phi),
+            111412.84 * np.cos(phi) - 93.5 * np.cos(3 * phi) + 0.118 * np.cos(5 * phi))
 
 
 def circuit_line(osm: dict) -> np.ndarray:
-    """A volta do circuito em metros, como números complexos (x + iy), sem os boxes."""
-    elements = {(element["type"], element["id"]): element for element in osm["elements"]}
-    relation = next(element for element in osm["elements"] if element["type"] == "relation")
-    ways = [elements["way", m["ref"]]["nodes"] for m in relation["members"] if m["type"] == "way" and not m["role"]]
-    if any(way[-1] != following[0] for way, following in zip(ways, ways[1:] + ways[:1])):
-        raise ValueError("os trechos do circuito não fecham uma volta, na ordem em que estão")
-    nodes = [elements["node", node] for way in ways for node in way[:-1]]
-    lat, lon = np.array([(node["lat"], node["lon"]) for node in nodes]).T
-    # Metros por grau no elipsoide WGS84.
-    phi = np.radians(lat.mean())
-    north = 111132.954 - 559.822 * np.cos(2 * phi) + 1.175 * np.cos(4 * phi)
-    east = 111412.84 * np.cos(phi) - 93.5 * np.cos(3 * phi) + 0.118 * np.cos(5 * phi)
+    """A volta do circuito em metros, como números complexos (x + iy)."""
+    lat, lon = circuit_nodes(osm)
+    north, east = metres_per_degree(lat.mean())
     return (lon - lon.mean()) * east + 1j * (lat - lat.mean()) * north
 
 
@@ -124,7 +139,9 @@ def replace_changed(points: np.ndarray, line: np.ndarray) -> tuple[np.ndarray, l
 
 def main() -> None:
     for name in MAPS:
-        original, osm = _download(name)
+        tum, relation = MAPS[name]
+        original = download(f"{name}.csv", f"{_TUM}/{tum}.csv").decode("utf-8")
+        osm = download_circuit(name, relation)
         columns = load_track_csv(io.StringIO(original))
         track, points = build_track(*columns), np.column_stack(columns)
         updated, stretches = replace_changed(points, fit_line(track, circuit_line(osm)))

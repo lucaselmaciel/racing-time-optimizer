@@ -108,7 +108,7 @@ o que está salvo. A escolha continua valendo ao trocar de pista.
 
 **Com a pista seca:** com a pista úmida ou molhada, a lista traz também este mesmo carro no seco.
 
-**Com a pole real:** nas 12 pistas com telemetria, a lista traz também a pole de 2025, e o fantasma vira um Fórmula 1 no ritmo
+**Com a pole real:** nas 13 pistas com telemetria, a lista traz também a pole de 2025, e o fantasma vira um Fórmula 1 no ritmo
 dela. Tempo e velocidade são os medidos; a linha é aproximada, porque a posição na telemetria erra alguns metros. As voltas não
 vêm no repositório: baixe com `make poles` (ou `python -m validation.poles`), que leva uns 3 minutos na primeira vez, e
 recarregue a página. A pole foi na pista seca, e continua sendo quando você escolhe chuva.
@@ -122,7 +122,7 @@ na pista.
 Os **setores**, acima dele, dividem a volta em três partes, e a soma delas é o tempo de volta. Numa comparação, cada um mostra a
 diferença: azul onde a volta atual ganha, laranja onde perde. As divisas aparecem também no mapa (S1, S2 e S3).
 
-- Em 12 pistas, são as **divisas oficiais da F1**, com erro de uns 10 m, e a faixa mostra o tempo da pole de 2025 em cada setor.
+- Em 13 pistas, são as **divisas oficiais da F1**, com erro de uns 10 m, e a faixa mostra o tempo da pole de 2025 em cada setor.
 - Nas outras 14, são estimadas: ficam em retas, para não dividir uma curva entre dois setores.
 
 ## Análises
@@ -160,7 +160,7 @@ Quantas vezes compensa parar para trocar os pneus? Depende de quanto eles se des
 pneu fica esse tanto mais lento. As faixas embaixo do controle mostram até que desgaste vale cada número de paradas, e a tabela, em que
 volta parar, o tempo de corrida e a diferença para a melhor.
 
-- **Desgaste medido:** em 16 pistas, há botões com o valor de cada ano, medido em corridas secas de F1, e os traços amarelos mostram
+- **Desgaste medido:** em 17 pistas, há botões com o valor de cada ano, medido em corridas secas de F1, e os traços amarelos mostram
   onde eles caem. A página começa com a média deles. Nas outras, começa com a média de todas.
 - **Não é uma previsão.** Prever o número de paradas com o desgaste de outros anos foi testado: acerta 57% das corridas, menos do que dizer
   sempre "2". Na mesma pista, o desgaste muda muito de um ano para o outro.
@@ -182,7 +182,7 @@ em **Comparar com**. Todos entram como estão salvos: as mudanças do painel nã
 
 - **O ar da altitude de cada pista.** Na Cidade do México, a 2.234 m, ele é 24% menos denso que no nível do mar: o carro anda
   mais nas retas e tem menos downforce nas curvas. A altitude e a densidade aparecem na lateral.
-- **A aderência de cada pista**, em 12 delas, medida com a pole de 2025: em Spielberg o asfalto oferece uns 10% mais grip que a
+- **A aderência de cada pista**, em 13 delas, medida com a pole de 2025: em Spielberg o asfalto oferece uns 10% mais grip que a
   média, e em Sakhir uns 6% menos. Ela vale para todos os veículos, em curva, freada e tração, e aparece na lateral; nas outras 14
   pistas, "não medida". Com ela, o tempo da Fórmula 1 2025 bate com a pole de 2025 por construção.
 - **A zebra**, para os carros que a usam. Os mapas não trazem as zebras, então a posição é estimada pela curvatura; ao aproximar o
