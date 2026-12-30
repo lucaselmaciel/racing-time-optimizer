@@ -74,6 +74,16 @@ for (const [key, id] of Object.entries(RACE_INPUTS)) {
   });
 }
 
+// O navegador leva o controle para baixo do dedo já no primeiro toque. Se o gesto é de rolar a página,
+// ele o cancela, mas não devolve o valor.
+let wearBefore = null;
+$("race-wear").addEventListener("pointerdown", () => { wearBefore = state.race.wear; });
+$("race-wear").addEventListener("pointercancel", () => {
+  pickRace({ ...state.race, wear: wearBefore });
+  showStrategy();
+  saveScreenSoon();
+});
+
 $("wear-measured").addEventListener("click", (e) => {
   if (!e.target.dataset.wear) return;
   pickRace({ ...state.race, wear: e.target.dataset.wear });

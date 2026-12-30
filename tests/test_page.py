@@ -1194,6 +1194,39 @@ def test_a_finger_reads_the_chart(page):
     page.wait_for_function("(clock) => driveView.clock !== clock", arg=clock)
 
 
+@on_device(390, 844)
+def test_scrolling_from_the_wear_slider_keeps_its_value(page):
+    fingers, slider = Fingers(page), page.locator("#race-wear")
+    page.evaluate("$('race-wear').scrollIntoView({ block: 'center' })")
+    shown = lambda: (slider.input_value(), page.evaluate("String(state.race.wear)"), text(page, "#strategy-summary"))
+    before, top, box = shown(), page.evaluate("scrollY"), slider.bounding_box()
+    # O navegador leva o controle para baixo do dedo no primeiro toque, antes de saber que é uma rolagem.
+    x, y = box["x"] + 0.9 * box["width"], box["y"] + box["height"] / 2
+    fingers.slide([(x, y)], [(x, y - 200)])
+    page.wait_for_function("(top) => scrollY > top + 60", arg=top)
+    assert shown() == before
+    # De lado, o dedo muda o desgaste.
+    page.evaluate("$('race-wear').scrollIntoView({ block: 'center' })")
+    box = slider.bounding_box()
+    y = box["y"] + box["height"] / 2
+    fingers.slide([(box["x"] + 0.4 * box["width"], y)], [(box["x"] + 0.8 * box["width"], y)])
+    assert float(slider.input_value()) == pytest.approx(0.16, abs=0.01)
+    assert shown() != before
+
+
+@on_device(390, 844)
+def test_hints_speak_of_touching(page):
+    expect(page.get_by_text("Toque", exact=True).first).to_be_visible()
+    assert page.locator(".for-mouse >> visible=true").count() == 0
+    # Também nas dicas que só aparecem depois, como a da tabela de tempos.
+    hints = page.evaluate("""[...document.querySelectorAll("main p:not(.for-mouse)")].map((hint) => {
+        const shown = hint.cloneNode(true);
+        shown.querySelectorAll(".for-mouse").forEach((element) => element.remove());
+        return shown.textContent;
+    }).join(" ")""")
+    assert "Toque em um veículo" in hints and "clique" not in hints.lower()
+
+
 def test_fits_the_screen_of_phones_and_tablets(page):
     choose(page, "#vehicle-select", "Fórmula 1 2025")
     choose(page, "#reference-select", "Protótipo LMP")
