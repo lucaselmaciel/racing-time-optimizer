@@ -3,7 +3,7 @@
 [![Testes](https://github.com/lucaselmaciel/racing-time-optimizer/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lucaselmaciel/racing-time-optimizer/actions/workflows/tests.yml)
 
 Escolha uma pista e um carro, desenhe o traçado e veja na hora o tempo de volta. Ou deixe o otimizador achar a melhor
-linha para aquele carro, em cerca de meio segundo. São 25 circuitos e 13 veículos, do kart ao Fórmula 1, e tudo roda no
+linha para aquele carro, em cerca de meio segundo. São 26 circuitos e 13 veículos, do kart ao Fórmula 1, e tudo roda no
 seu computador, numa página do navegador.
 
 ![A tela do app: o mapa de Interlagos com o traçado, a visão do carro na pista, o gráfico de velocidade e o painel do veículo](docs/imagens/tela.webp)
@@ -98,21 +98,24 @@ que o cálculo leva em conta.
 
 ## Quanto dá para confiar nos tempos
 
-O modelo foi comparado com as voltas da pole de F1 de 2025 em 12 pistas. A "Fórmula 1 2025", calibrada com 11 delas, erra
+O modelo foi comparado com as voltas da pole de F1 de 2025 em 13 pistas. A "Fórmula 1 2025", calibrada com 11 delas, erra
 1,6% no tempo de volta, em média, e 1,9% em pistas fora do ajuste. Com a aderência medida em cada pista, o erro nas
-poles de 2024, descontado o nível dos carros daquele ano, cai de 1,7% para 0,7%. Na chuva, a perda de grip
+poles de 2024, descontado o nível dos carros daquele ano, cai de 1,5% para 0,6%. Na chuva, a perda de grip
 vem de 16 voltas de F1 com pneu de chuva. Os outros veículos têm parâmetros aproximados. Conclusões e método em [docs/telemetria](docs/telemetria/README.md).
 
 ## Pistas e veículos
 
-O seed cadastra os **25 circuitos** do [TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database)
+O seed cadastra **26 circuitos**: Ímola, com o mapa feito por este projeto, e os 25 do
+[TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database)
 (Silverstone, Spa, Monza, Suzuka, Interlagos/Sao Paulo, Austin, etc., com a linha central do OpenStreetMap e as larguras
-medidas em imagens de satélite) e **13 veículos**: Fórmula 1 2025, Fórmula genérica, IndyCar, LMP/Hypercar, Fórmula E,
+medidas em imagens de satélite). Cadastra também **13 veículos**: Fórmula 1 2025, Fórmula genérica, IndyCar, LMP/Hypercar, Fórmula E,
 Fórmula 4, GT, Stock Car Brasil, TCR, MotoGP, kart e dois carros de rua.
 
 Para adicionar outra pista, coloque um CSV no formato TUM (`x_m, y_m, w_tr_right_m, w_tr_left_m`) em `data/tracks/`, a
 altitude dela em `data/track_altitudes.json` (sem isso, vale o nível do mar) e rode `python -m app.seed` de novo: as
 pistas já cadastradas e o que você salvou não mudam.
+
+**Ímola** tem as bordas medidas em fotos aéreas abertas. Quem já usava o app a recebe no próximo `make dev`.
 
 **Barcelona** está com o traçado de hoje, refeito com o OpenStreetMap. **Melbourne** e **Yas Marina** ainda são os circuitos de
 antes das reformas. Quem já usava o app recebe o mapa novo de Barcelona no próximo `make dev`: os traçados salvos nela passam
@@ -164,7 +167,8 @@ Os dados têm as licenças de quem os fez, com os avisos completos em [data/READ
 
 - **Pistas:** [TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database) (LGPL-3.0), com a linha central de
   [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). O crédito vale também para as pistas que
-  aparecem nas imagens da documentação.
+  aparecem nas imagens da documentação. As bordas de Ímola foram medidas nas ortofotos de 2022 da
+  [Regione Emilia-Romagna](https://geoportale.regione.emilia-romagna.it/) (CC BY 4.0).
 - **Altitudes:** Copernicus DEM, pela [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
 - **Medidas da Fórmula 1:** feitas com dados da [OpenF1](https://openf1.org) (CC BY-NC-SA 4.0), **só para uso não comercial**.
 

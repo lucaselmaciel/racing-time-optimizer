@@ -1,9 +1,10 @@
+import httpx
 import numpy as np
 import pytest
 
 from engine import build_track, load_track_csv
 from validation import openf1
-from validation.osm_map import circuit_line, replace_changed
+from validation.osm_map import circuit_line, circuit_nodes, replace_changed
 
 # Um círculo com um ponto a cada 5 m, que anda no sentido anti-horário a partir de (200, 0).
 RADIUS = 200.0
@@ -75,9 +76,20 @@ def test_the_circuit_is_read_in_metres_without_the_pits():
     assert sides[0] == pytest.approx(841.0, abs=2.0) and sides[1] == pytest.approx(1110.5, abs=2.0)
 
 
+def test_the_pieces_of_the_circuit_can_come_in_any_order():
+    assert np.array_equal(circuit_line(osm_circuit(order=(0, 2, 1))), circuit_line(osm_circuit()))
+
+
 def test_a_circuit_that_does_not_close_is_refused():
     with pytest.raises(ValueError, match="não fecham"):
-        circuit_line(osm_circuit(order=(0, 2, 1)))
+        circuit_line(osm_circuit(order=(0, 1)))
+    # Um trecho que sobra é de outra versão do circuito: quem chama precisa dizer qual não usar.
+    circuit = osm_circuit(order=(0, 1, 2, 8))
+    circuit["elements"].append(dict(type="way", id=8, nodes=[1, 3]))
+    with pytest.raises(ValueError, match="não fecham"):
+        circuit_line(circuit)
+    lat, _ = circuit_nodes(circuit, skip=(8,))
+    assert len(lat) == 4
 
 
 def test_barcelona_has_the_layout_of_today():
@@ -101,3 +113,23 @@ def test_only_the_missing_pole_times_are_downloaded(monkeypatch, tmp_path):
     assert {name: time.lap_time for name, time in times.items()} == {"spa": 71.0, "catalunya": 73.0}
     openf1.pole_times(2024, ["spa", "monza", "catalunya"])
     assert len(asked) == 3
+
+
+@pytest.mark.parametrize("status, cancelled", [(404, True), (500, False)])
+def test_a_cancelled_qualifying_has_no_pole_time(monkeypatch, tmp_path, status, cancelled):
+    asked = []
+
+    def refuse(client, key):
+        asked.append(key)
+        request = httpx.Request("GET", "https://api.openf1.org")
+        raise httpx.HTTPStatusError("sem dados", request=request, response=httpx.Response(status, request=request))
+
+    monkeypatch.setattr(openf1, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(openf1, "_get", lambda client, path: [dict(circuit_short_name="Imola", session_key=1)])
+    monkeypatch.setattr(openf1, "_download_time", refuse)
+    if not cancelled:
+        with pytest.raises(httpx.HTTPStatusError):
+            openf1.pole_times(2023, ["imola"])
+        return
+    assert openf1.pole_times(2023, ["imola"]) == {} == openf1.pole_times(2023, ["imola"])
+    assert len(asked) == 1  # a segunda vez já sabe

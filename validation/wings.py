@@ -30,8 +30,8 @@ from validation.openf1 import ROOT, SEASON, TeamLap, download_missing, team_laps
 CAR = Vehicle(**next(vehicle for vehicle in VEHICLES if vehicle["name"] == NAME))
 # Nota de downforce, de 1 a 5, nos gráficos de prévia de cada GP de 2025 (press.pirelli.com).
 PIRELLI = {
-    "austin": 4, "budapest": 5, "catalunya": 4, "melbourne": 3, "mexico_city": 5, "montreal": 1, "monza": 1, "sakhir": 3,
-    "sao_paulo": 4, "shanghai": 3, "silverstone": 4, "spa": 2, "spielberg": 3, "suzuka": 4, "yas_marina": 3,
+    "austin": 4, "budapest": 5, "catalunya": 4, "imola": 3, "melbourne": 3, "mexico_city": 5, "montreal": 1, "monza": 1,
+    "sakhir": 3, "sao_paulo": 4, "shanghai": 3, "silverstone": 4, "spa": 2, "spielberg": 3, "suzuka": 4, "yas_marina": 3,
     "zandvoort": 4,
 }
 # Arrasto em relação ao da asa testada, para refazer a conta com outros custos de asa.

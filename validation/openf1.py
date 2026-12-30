@@ -25,6 +25,7 @@ CIRCUITS = {
     "austin": "Austin",
     "budapest": "Hungaroring",
     "catalunya": "Catalunya",
+    "imola": "Imola",
     "melbourne": "Melbourne",
     "mexico_city": "Mexico City",
     "montreal": "Montreal",
@@ -206,11 +207,17 @@ def pole_times(season: int, track_names: list[str]) -> dict[str, PoleTime]:
         with httpx.Client(base_url=_BASE_URL, timeout=30.0) as client:
             for session in _get(client, f"/sessions?year={season}&session_name=Qualifying"):
                 name = wanted.get(session["circuit_short_name"])
-                if name is not None:
+                if name is None:
+                    continue
+                try:
                     found[name] = asdict(_download_time(client, session["session_key"]))
                     print(f"{season} {name}: {found[name]['lap_time']:.3f} s")
+                except httpx.HTTPStatusError as error:
+                    if error.response.status_code != 404:
+                        raise
+                    found[name] = None  # classificação cancelada, como a de Ímola em 2023
         file.write_text(json.dumps(found), encoding="utf-8")
-    return {name: PoleTime(**values) for name, values in found.items() if name in track_names}
+    return {name: PoleTime(**values) for name, values in found.items() if values and name in track_names}
 
 
 def _download_teams(client: httpx.Client, session_key: int) -> dict:
