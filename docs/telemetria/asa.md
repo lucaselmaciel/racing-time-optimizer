@@ -9,9 +9,9 @@ melhor volta. Aqui, a asa ideal da "Fórmula 1 2025" é comparada com o que as e
 
 | Comparação | Pistas | Correlação de ordem |
 | --- | ---: | ---: |
-| Com o arrasto medido das equipes | 11 | 0,74 |
-| Com a nota de downforce da Pirelli | 11 | 0,76 |
-| Com a nota da Pirelli, em todas as pistas de 2025 do projeto | 16 | 0,76 |
+| Com o arrasto medido das equipes | 12 | 0,72 |
+| Com a nota de downforce da Pirelli | 12 | 0,74 |
+| Com a nota da Pirelli, em todas as pistas de 2025 do projeto | 16 | 0,77 |
 
 1 é a mesma ordem; 0, nenhuma relação. Uma ordem ao acaso teria 0,9% de chance de ficar tão perto, para mais ou para
 menos, do arrasto medido.
@@ -20,27 +20,27 @@ menos, do arrasto medido.
 
 | Pista | Downforce ideal | Arrasto ideal | Arrasto das equipes | Nota da Pirelli | Ganho na volta |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Monza | −6,0% | −10,9% | −21,0% | 1 | 0,20 s |
-| Spa | −6,0% | −10,9% | −10,1% | 2 | 0,32 s |
-| Montreal | −4,0% | −7,9% | +1,7% | 1 | 0,05 s |
-| Silverstone | −3,0% | −6,1% | −8,3% | 4 | 0,05 s |
+| Monza | −6,0% | −10,9% | −21,5% | 1 | 0,20 s |
+| Spa | −6,0% | −10,9% | −10,6% | 2 | 0,32 s |
+| Montreal | −4,0% | −7,9% | +1,1% | 1 | 0,05 s |
+| Silverstone | −3,0% | −6,1% | −8,9% | 4 | 0,05 s |
 | Yas Marina | −2,0% | −4,3% |  | 3 | 0,02 s |
 | Melbourne | −1,0% | −2,3% |  | 3 | 0,01 s |
-| Sakhir | −1,0% | −2,3% | +0,7% | 3 | 0,00 s |
+| Sakhir | −1,0% | −2,3% | +0,2% | 3 | 0,00 s |
 | Shanghai | −1,0% | −2,3% |  | 3 | 0,01 s |
-| Catalunya | +0,0% | +0,0% |  | 4 | 0,00 s |
-| Sao Paulo | +1,0% | +2,4% | +5,0% | 4 | 0,00 s |
-| Suzuka | +1,0% | +2,4% | +3,7% | 4 | 0,00 s |
-| Mexico City | +2,0% | +5,0% | +11,6% | 5 | 0,02 s |
-| Spielberg | +3,0% | +7,7% | −0,9% | 3 | 0,03 s |
-| Austin | +4,0% | +10,5% | +3,4% | 4 | 0,06 s |
+| Catalunya | +1,0% | +2,4% | +6,3% | 4 | 0,00 s |
+| Sao Paulo | +1,0% | +2,4% | +4,4% | 4 | 0,00 s |
+| Suzuka | +1,0% | +2,4% | +3,1% | 4 | 0,00 s |
+| Mexico City | +2,0% | +5,0% | +11,0% | 5 | 0,02 s |
+| Spielberg | +3,0% | +7,7% | −1,5% | 3 | 0,03 s |
+| Austin | +4,0% | +10,5% | +2,8% | 4 | 0,06 s |
 | Zandvoort | +7,0% | +20,0% |  | 4 | 0,27 s |
-| Budapest | +8,0% | +23,5% | +14,3% | 5 | 0,34 s |
+| Budapest | +8,0% | +23,5% | +13,6% | 5 | 0,34 s |
 
-Os valores ideais são em relação ao carro calibrado, e o arrasto das equipes, à média das 11 pistas.
+Os valores ideais são em relação ao carro calibrado, e o arrasto das equipes, à média das 12 pistas.
 
 - **Arrasto das equipes:** Cd·A com o DRS fechado, pela aceleração em reta na melhor volta de cada equipe na classificação.
   Medido com metade das equipes e com a outra metade, dá quase a mesma ordem (correlação de 0,97).
 - **O que foi ajustado:** só dois números para todas as pistas, custo de 0,52 m² de arrasto por m² de downforce e
-  saturação de 3,4. O primeiro faz a asa do carro ser a ideal na média das 11 pistas; o segundo, o arrasto variar
+  saturação de 3,3. O primeiro faz a asa do carro ser a ideal na média das 12 pistas; o segundo, o arrasto variar
   entre elas tanto quanto nas equipes. A ordem não entra no ajuste. `engine/wing.py` usa 0,52 e 3,5.

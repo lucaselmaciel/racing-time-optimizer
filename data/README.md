@@ -12,7 +12,7 @@ avisos.
 
 ## Pistas
 
-Os 25 arquivos são cópias, sem mudança no conteúdo, dos de
+Os arquivos são cópias, sem mudança no conteúdo e com uma exceção (Barcelona, abaixo), dos de
 [TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database) (commit `e59595d`, de 18/09/2021), da Universidade
 Técnica de Munique. Só os nomes mudaram: aqui são em minúsculas, e `IMS.csv` virou `indianapolis.csv`.
 
@@ -22,6 +22,9 @@ Técnica de Munique. Só os nomes mudaram: aqui são em minúsculas, e `IMS.csv`
   [openstreetmap.org/copyright](https://www.openstreetmap.org/copyright). O crédito também aparece no mapa da
   página. Quem publicar uma versão modificada destas linhas precisa usar a mesma licença.
 - **Larguras:** a TUM as mediu em imagens de satélite.
+- **Barcelona foi modificada por este projeto** em 30/12/2026. Em `catalunya.csv`, dois trechos seguem o circuito de hoje, tirado
+  direto do OpenStreetMap (relação 284540), e a largura deles é uma estimativa. As outras linhas são as da TUM. O arquivo segue
+  as mesmas licenças, e `validation/osm_map.py` é o programa que o gera.
 
 ## Altitudes
 

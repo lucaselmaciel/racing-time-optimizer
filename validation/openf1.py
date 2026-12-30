@@ -197,12 +197,12 @@ def _download_time(client: httpx.Client, session_key: int) -> PoleTime:
 
 
 def pole_times(season: int, track_names: list[str]) -> dict[str, PoleTime]:
-    """Tempo da pole de outra temporada em cada pista; baixa na primeira vez."""
+    """Tempo da pole de outra temporada em cada pista; baixa as que ainda não tem."""
     file = CACHE_DIR / f"pole_times_{season}.json"
-    if not file.exists():
+    found = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+    wanted = {CIRCUITS[name]: name for name in track_names if name not in found}
+    if wanted:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        wanted = {CIRCUITS[name]: name for name in track_names}
-        found = {}
         with httpx.Client(base_url=_BASE_URL, timeout=30.0) as client:
             for session in _get(client, f"/sessions?year={season}&session_name=Qualifying"):
                 name = wanted.get(session["circuit_short_name"])
@@ -210,7 +210,7 @@ def pole_times(season: int, track_names: list[str]) -> dict[str, PoleTime]:
                     found[name] = asdict(_download_time(client, session["session_key"]))
                     print(f"{season} {name}: {found[name]['lap_time']:.3f} s")
         file.write_text(json.dumps(found), encoding="utf-8")
-    return {name: PoleTime(**values) for name, values in json.loads(file.read_text(encoding="utf-8")).items()}
+    return {name: PoleTime(**values) for name, values in found.items() if name in track_names}
 
 
 def _download_teams(client: httpx.Client, session_key: int) -> dict:

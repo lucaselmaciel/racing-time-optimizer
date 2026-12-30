@@ -60,7 +60,7 @@ def build_document(
         before, after = (season_errors(_times([laps[name] for name in dry]), real) for laps in (plain, gripped))
         for name in grips:
             row = dry.index(name) if name in dry else None
-            cells[name] += ["chuva", ""] if row is None else [percent(before[row, 0]), percent(after[row, 0])]
+            cells[name] += ["chuva" if name in poles else "sem dados", ""] if row is None else [percent(before[row, 0]), percent(after[row, 0])]
         summary.append([
             str(season), str(len(dry)),
             *(number(100.0 * np.abs(error[:, columns]).mean(), 2) + "%"

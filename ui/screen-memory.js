@@ -53,7 +53,7 @@ function saveScreen() {
       typed: $("vehicle-name").value, suggested: state.suggestedVehicle,
     },
     line: {
-      id: state.trajectoryId, points: savedLine() && !lineIsEdited() ? null : state.controlPoints,
+      id: state.trajectoryId, trackLength: state.track.length, points: savedLine() && !lineIsEdited() ? null : state.controlPoints,
       typed: $("trajectory-name").value, suggested: state.suggestedName,
       previousPoints: state.previousPoints, optimized: state.optimizedLine === lineKey(),
     },
@@ -104,6 +104,8 @@ function restoreVehicle({ name, edits, wingBase, typed, suggested }) {
 // Depois de a pista carregar. Se o traçado foi excluído, fica o que a pista abriria.
 function restoreLine({ line, reference, race }) {
   if (race) pickRace(race);
+  // Se o mapa da pista mudou desde então, os pontos guardados cairiam em outro lugar.
+  if (line.trackLength && Math.abs(line.trackLength - state.track.length) > 1) return;
   const saved = state.trajectories.find((trajectory) => trajectory.id === line.id);
   if (line.id !== null && !saved) return;
   state.trajectoryId = line.id;

@@ -10,7 +10,7 @@ import numpy as np
 
 from app.seed import VEHICLES
 from engine import Vehicle
-from validation.calibrate import NAME, cornering_grip
+from validation.calibrate import LEFT_OUT, NAME, cornering_grip
 from validation.charts import corner_chart
 from validation.comparison import ModelLap, RealLap, all_real_laps, longitudinal_samples, model_lap
 from validation.markdown import number, percent, table
@@ -115,8 +115,9 @@ def build_report(laps: list[RealLap], generic: dict[str, ModelLap], calibrated: 
 > Gerado por `python -m validation.report`. Não edite à mão: as conclusões estão no [README](README.md).
 
 Volta da pole de {SEASON} contra dois veículos do projeto, cada um no traçado otimizado para ele, em {len(used)} pistas:
-"{GENERIC.name}" e "{CALIBRATED.name}", esta calibrada com estas mesmas voltas. O erro em pistas fora do ajuste está em
-[calibracao.md](calibracao.md). Diferença positiva: o modelo é mais lento. Acelerações em m/s².
+"{GENERIC.name}" e "{CALIBRATED.name}", esta calibrada com estas mesmas voltas, menos a de {" e ".join(name.title() for name in LEFT_OUT)}, que
+tem trechos com a largura estimada. O erro em pistas fora do ajuste está em [calibracao.md](calibracao.md). Diferença
+positiva: o modelo é mais lento. Acelerações em m/s².
 
 ## Tempo de volta
 

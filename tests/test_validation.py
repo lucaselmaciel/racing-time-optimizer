@@ -212,7 +212,7 @@ def test_official_sectors_fit_the_tracks():
         path.stem.replace("_", " ").title(): build_track(*load_track_csv(path)).length
         for path in sorted(Path("data/tracks").glob("*.csv"))
     }
-    assert len(OFFICIAL_SECTORS) == 11
+    assert len(OFFICIAL_SECTORS) == 12
     for name, sectors in OFFICIAL_SECTORS.items():
         share = np.diff(sectors["starts"], append=sectors["starts"][0]) % lengths[name] / lengths[name]
         assert share.sum() == pytest.approx(1.0), name
