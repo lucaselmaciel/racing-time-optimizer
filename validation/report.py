@@ -115,7 +115,7 @@ def build_report(laps: list[RealLap], generic: dict[str, ModelLap], calibrated: 
 > Gerado por `python -m validation.report`. Não edite à mão: as conclusões estão no [README](README.md).
 
 Volta da pole de {SEASON} contra dois veículos do projeto, cada um no traçado otimizado para ele, em {len(used)} pistas:
-"{GENERIC.name}" e "{CALIBRATED.name}", esta calibrada com estas mesmas voltas, menos as de {" e ".join(name.title() for name in LEFT_OUT)}, que
+"{GENERIC.name}" e "{CALIBRATED.name}", esta calibrada com estas mesmas voltas, menos as de {", ".join(name.title() for name in LEFT_OUT[:-1])} e {LEFT_OUT[-1].title()}, que
 têm mapas feitos por este projeto. O erro em pistas fora do ajuste está em [calibracao.md](calibracao.md). Diferença
 positiva: o modelo é mais lento. Acelerações em m/s².
 
@@ -128,7 +128,7 @@ positiva: o modelo é mais lento. Acelerações em m/s².
 {_sector_table(used, calibrated)}
 
 Setores oficiais da F1. A posição das divisas vem da telemetria (`python -m validation.sectors`) e tem erro de uns 10 m,
-o que desloca cerca de 0,15 s de um setor para o vizinho.
+o que desloca cerca de 0,15 s de um setor para o vizinho. Na linha de chegada, o erro é de uns 25 m, ou 0,3 s.
 
 ## Velocidade nas curvas
 

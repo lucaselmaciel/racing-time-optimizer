@@ -26,10 +26,9 @@ MASS = 808.0
 V_MAX = 100.0
 WIDTH = 2.0  # máximo do regulamento de 2025 (m)
 KERB_USE = 1.0  # meio carro por cima da zebra: aproxima o modelo das voltas reais
-# Os mapas feitos por este projeto ficam fora do ajuste. Em Barcelona, a largura dos trechos refeitos é estimada
-# (validation/osm_map.py); em Ímola, a medida na foto é quase 1 m maior que a da TUM (validation/photo_map.py).
-# Assim, as duas também servem de conferência.
-LEFT_OUT = ("catalunya", "imola")
+# Os mapas medidos em fotos (validation/photo_map.py) ficam fora do ajuste: a largura deles é quase 1 m maior que a dos
+# mapas da TUM. Assim, eles também servem de conferência.
+LEFT_OUT = ("catalunya", "imola", "miami")
 # O ajuste do grip depende da linha, que depende do grip.
 ITERATIONS = 4
 

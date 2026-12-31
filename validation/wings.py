@@ -22,7 +22,7 @@ from engine import Vehicle, car_bounds, optimize_lap_time, raceline_from_alphas,
 from engine.vehicle import G, RHO_AIR
 from engine.wing import TESTED_SIZES, WING_DRAG, WING_SATURATION, WingLap, smooth_times, wing_laps, with_wing
 from validation.alignment import smooth
-from validation.calibrate import NAME
+from validation.calibrate import LEFT_OUT, NAME
 from validation.comparison import all_real_laps, real_lap
 from validation.markdown import number, percent, table
 from validation.openf1 import ROOT, SEASON, TeamLap, download_missing, team_laps
@@ -30,9 +30,9 @@ from validation.openf1 import ROOT, SEASON, TeamLap, download_missing, team_laps
 CAR = Vehicle(**next(vehicle for vehicle in VEHICLES if vehicle["name"] == NAME))
 # Nota de downforce, de 1 a 5, nos gráficos de prévia de cada GP de 2025 (press.pirelli.com).
 PIRELLI = {
-    "austin": 4, "budapest": 5, "catalunya": 4, "imola": 3, "melbourne": 3, "mexico_city": 5, "montreal": 1, "monza": 1,
-    "sakhir": 3, "sao_paulo": 4, "shanghai": 3, "silverstone": 4, "spa": 2, "spielberg": 3, "suzuka": 4, "yas_marina": 3,
-    "zandvoort": 4,
+    "austin": 4, "budapest": 5, "catalunya": 4, "imola": 3, "melbourne": 3, "mexico_city": 5, "miami": 3,
+    "montreal": 1, "monza": 1, "sakhir": 3, "sao_paulo": 4, "shanghai": 3, "silverstone": 4, "spa": 2, "spielberg": 3,
+    "suzuka": 4, "yas_marina": 3, "zandvoort": 4,
 }
 # Arrasto em relação ao da asa testada, para refazer a conta com outros custos de asa.
 _DRAG_RATIOS = np.array([0.4, 0.6, 0.8, 1.0, 1.25, 1.6, 2.2, 3.0])
@@ -205,8 +205,8 @@ Os valores ideais são em relação ao carro calibrado, e o arrasto das equipes,
 - **Arrasto das equipes:** Cd·A com o DRS fechado, pela aceleração em reta na melhor volta de cada equipe na classificação.
   Medido com metade das equipes e com a outra metade, dá quase a mesma ordem (correlação de {number(agreement, 2)}).
 - **O que foi ajustado:** só dois números para todas as pistas, custo de {number(fitted[0], 2)} m² de arrasto por m² de downforce e
-  saturação de {number(fitted[1], 1)}. O primeiro faz a asa do carro ser a ideal na média das {len(measured)} pistas; o segundo, o arrasto variar
-  entre elas tanto quanto nas equipes. A ordem não entra no ajuste. `engine/wing.py` usa {number(WING_DRAG, 2)} e {number(WING_SATURATION, 1)}.
+  saturação de {number(fitted[1], 1)}. O primeiro faz a asa do carro ser a ideal na média das {sum(name not in LEFT_OUT for name in measured)} pistas com mapa da TUM; o segundo, o arrasto
+  variar entre elas tanto quanto nas equipes. A ordem não entra no ajuste. `engine/wing.py` usa {number(WING_DRAG, 2)} e {number(WING_SATURATION, 1)}.
 """
 
 
@@ -220,7 +220,9 @@ def main() -> None:
         measured = drag_by_track(samples, teams)
         tables = list(pool.map(lap_time_table, used))
         sweeps = dict(zip(PIRELLI, pool.map(sweep, PIRELLI)))
-    fitted = fit_wing(tables, measured.std() / measured.mean())
+    # O ajuste, como o do carro, não usa os mapas medidos em fotos.
+    fitting = np.array([name not in LEFT_OUT for name in used])
+    fitted = fit_wing([lap_times for lap_times, use in zip(tables, fitting) if use], measured[fitting].std() / measured[fitting].mean())
     document = ROOT / "docs" / "telemetria" / "asa.md"
     document.write_text(
         build_document(sweeps, dict(zip(used, measured)), halves_agreement(samples, teams), fitted),

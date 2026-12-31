@@ -28,6 +28,7 @@ CIRCUITS = {
     "imola": "Imola",
     "melbourne": "Melbourne",
     "mexico_city": "Mexico City",
+    "miami": "Miami",
     "montreal": "Montreal",
     "monza": "Monza",
     "sakhir": "Sakhir",
