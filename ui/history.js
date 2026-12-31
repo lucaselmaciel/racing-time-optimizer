@@ -70,7 +70,7 @@ async function travel(from, to, verb) {
   restoreSnapshot(before);
   render();
   await recompute();
-  setStatus(`${verb}: ${name}`);
+  setStatusIfStale(`${verb}: ${name}`);
 }
 
 const undo = () => travel(state.done, state.undone, "desfeito");

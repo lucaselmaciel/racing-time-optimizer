@@ -4,7 +4,20 @@
 
 const $ = (id) => document.getElementById(id);
 
+// A mensagem na tela é de antes da última mudança no carro, na pista ou no traçado? `recompute` diz que sim.
+let statusIsStale = true;
+
 function setStatus(msg, isError = false) {
+  statusIsStale = false;
+  writeStatus(msg, isError);
+}
+
+// Para o que acontece por causa de uma mudança, como o cálculo da volta: não apaga uma mensagem mostrada depois dela.
+function setStatusIfStale(msg) {
+  if (statusIsStale) writeStatus(msg);
+}
+
+function writeStatus(msg, isError = false) {
   $("status").textContent = msg;
   $("status").className = "status" + (isError ? " error" : "");
 }
