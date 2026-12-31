@@ -18,7 +18,7 @@ const state = {
   suggestedName: null, // nome proposto pela última otimização
   suggestedVehicle: null, // nome proposto para o carro que recebeu a asa ideal
   controlPoints: [],  // [{s, alpha}]
-  lap: null,          // resposta de /api/laptime
+  lap: null,          // resposta de /api/laptime ou da otimização; só muda por `setLap`
   previousPoints: null, // pontos de antes da última otimização
   optimizedLine: null, // `lineKey` do que saiu da última otimização
   // A volta comparada: {value, lap} e mais o que a define. Um traçado traz `controlPoints` e
@@ -34,6 +34,14 @@ const state = {
   picked: null,       // o ponto escolhido com um toque; vale enquanto estiver em `controlPoints`
   chartHover: null,   // índice do sample sob o mouse nos gráficos
 };
+
+// Quantas vezes a volta na tela já mudou. Um cálculo que começou antes da última mudança chegou tarde.
+let lapChanges = 0;
+
+function setLap(lap) {
+  state.lap = lap;
+  lapChanges += 1;
+}
 
 const SURFACES = { dry: "seca", damp: "úmida", wet: "molhada" };
 // Nos nomes sugeridos, para o traçado e o carro da chuva não substituírem os do seco.

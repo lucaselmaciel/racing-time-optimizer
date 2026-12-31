@@ -16,7 +16,7 @@ async function recompute() {
 async function updateLap() {
   if (!state.track || !state.vehicle) return;
   if (state.controlPoints.length < 3) {
-    state.lap = null;
+    setLap(null);
     render();
     updateGains();
     return;
@@ -29,7 +29,7 @@ async function updateLap() {
 async function computeLap() {
   computing = true;
   let failed = false;
-  const { track, surface } = state;
+  const { track, surface } = state, changes = lapChanges;
   try {
     const t0 = performance.now();
     const [lap] = await Promise.all([
@@ -41,8 +41,9 @@ async function computeLap() {
       }),
       updateReference(),
     ]);
-    // Se a pista ou a condição dela mudou enquanto isso, a volta é da anterior.
-    if (state.track === track && state.surface === surface) state.lap = lap;
+    // Se enquanto isso a pista mudou, o traçado foi otimizado ou ficou sem pontos, a tela já tem algo mais novo.
+    // Um ponto que continua andando não conta: esta ainda é a volta mais nova.
+    if (changes === lapChanges && state.surface === surface) setLap(lap);
     setStatusIfStale(`recalculado em ${(performance.now() - t0).toFixed(0)} ms`);
   } catch (err) {
     failed = true;
@@ -112,15 +113,20 @@ function showGrip() {
 }
 
 // ---------- Carregamento ----------
+let trackRequest = 0;
+
 // `restore`: põe na tela o que havia nesta pista, em vez do primeiro traçado dela.
 async function loadTrack(trackId, restore = null) {
+  const request = ++trackRequest;
   screenIsReady = false;
   // A pole, um carro e a pista seca valem em qualquer pista; um traçado, só na dele.
   const kept = isPole() || isDryLap() || (state.reference && state.reference.vehicle) ? state.reference.value : null;
-  state.track = await api(`/api/tracks/${trackId}`);
+  const track = await api(`/api/tracks/${trackId}`);
+  if (request !== trackRequest) return; // outra pista foi escolhida enquanto esta vinha
+  state.track = track;
   pickRace(usualRace(state.track));
   // A volta da pista anterior não vale nesta, nem a análise dela.
-  state.lap = null;
+  setLap(null);
   updateGains();
   state.previousPoints = null;
   state.reference = null;
@@ -128,6 +134,7 @@ async function loadTrack(trackId, restore = null) {
   if (kept) selectReference(kept);
   fitView();
   await loadTrajectories();
+  if (request !== trackRequest) return;
   if (restore) restore();
   screenIsReady = true;
   recompute();
