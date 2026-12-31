@@ -3,7 +3,9 @@
 // Painel do traçado: escolher, otimizar, salvar, renomear e excluir.
 
 async function loadTrajectories() {
-  state.trajectories = await api(`/api/trajectories?track_id=${state.track.id}`);
+  const { track } = state, trajectories = await api(`/api/trajectories?track_id=${track.id}`);
+  if (state.track !== track) return; // os traçados são da pista anterior
+  state.trajectories = trajectories;
   const sel = $("trajectory-select");
   sel.innerHTML = "";
   const optNew = new Option("— novo traçado —", "");
@@ -44,6 +46,7 @@ async function optimizeLine(done, against, remembered = false) {
   showHistory();
   setStatus("otimizando traçado para este veículo…");
   try {
+    await computation; // a volta de antes precisa ser a deste carro
     const before = state.lap ? { controlPoints: state.controlPoints, lapTime: state.lap.lap_time } : null;
     const key = carKey(state.track.id, state.vehicle);
     const res = await postJSON("/api/optimize", {
@@ -64,7 +67,7 @@ async function optimizeLine(done, against, remembered = false) {
       fillReferenceOptions();
     }
     state.controlPoints = res.control_points.map((cp) => ({ ...cp }));
-    state.lap = res.lap;
+    setLap(res.lap);
     state.optimizedLine = lineKey();
     startNewTrajectory(`${state.track.name} — ${state.vehicle.name}${rainSuffix()}`);
     await updateReference();

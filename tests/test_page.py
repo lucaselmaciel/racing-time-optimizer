@@ -868,6 +868,110 @@ def test_a_line_for_another_condition_is_not_used(page):
     expect(page.locator("#undo")).to_be_disabled()
 
 
+def hold_first(page, path):
+    """Prende só o primeiro pedido, para a resposta dele chegar depois das outras."""
+    held = []
+    page.route(path, lambda route: route.continue_() if held else held.append(route))
+    return held
+
+
+def let_go(page, held):
+    held[0].continue_()
+    page.wait_for_function("!computing && !pendingCompute")
+
+
+def test_a_late_lap_does_not_replace_the_optimized_one(page):
+    # Outro carro é escolhido para comparar durante a otimização: a volta pedida aí ainda é a da linha antiga.
+    optimizing, late = hold_first(page, "**/api/optimize"), hold_first(page, "**/api/laptime")
+    page.get_by_role("button", name="Otimizar traçado").click()
+    page.wait_for_function("$('optimize').disabled")
+    page.select_option("#reference-select", page.locator("#reference-select option", has_text="Kart").first.get_attribute("value"))
+    page.wait_for_function("computing")
+    optimizing[0].continue_()
+    expect(page.locator("#status")).to_contain_text("traçado otimizado")
+    optimized = text(page, "#lap-time")
+    let_go(page, late)
+    assert text(page, "#lap-time") == optimized and optimized in text(page, "#status")
+    expect(page.locator("#lap-delta")).to_contain_text("Kart")
+
+
+def test_the_gain_of_optimizing_is_for_the_car_on_screen(page):
+    late = hold_first(page, "**/api/laptime")
+    page.locator('[data-param="mass"]').fill("900")
+    page.wait_for_function("computing")
+    page.get_by_role("button", name="Otimizar traçado").click()
+    let_go(page, late)
+    expect(page.locator("#status")).to_contain_text("traçado otimizado")
+    wait_for_lap(page)
+    # A comparação refaz a linha anterior com o carro de agora: as duas contas são a mesma.
+    gain = text(page, "#lap-delta").removesuffix(" vs referência")
+    assert gain.startswith("−") and f"({gain} vs linha anterior)" in text(page, "#status")
+
+
+def test_a_late_lap_does_not_appear_without_a_line(page):
+    late = hold_first(page, "**/api/laptime")
+    page.locator('[data-param="mass"]').fill("900")
+    page.wait_for_function("computing")
+    page.select_option("#trajectory-select", "")
+    expect(page.locator("#lap-time")).to_have_text("—")
+    let_go(page, late)
+    page.wait_for_timeout(100)
+    assert text(page, "#lap-time") == "—"
+
+
+def test_the_time_follows_a_point_that_is_still_moving(page):
+    before, held = text(page, "#lap-time"), []
+    page.route("**/api/laptime", held.append)
+    x, y = control_point(page, 6)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 6, y + 6)
+    page.wait_for_function("computing")
+    page.wait_for_timeout(60)  # a página espera 50 ms entre um pedido e outro
+    page.mouse.move(x + 9, y + 9)
+    page.wait_for_function("pendingCompute")
+    # A primeira resposta já é de um lugar antigo, mas é a mais nova que existe.
+    held[0].continue_()
+    expect(page.locator("#lap-time")).not_to_have_text(before)
+    page.unroute("**/api/laptime")
+    page.mouse.up()
+    wait_for_lap(page)
+
+
+@pytest.mark.parametrize("path", [re.compile(r"/api/tracks/\d+$"), re.compile(r"/api/trajectories\?track_id=")], ids=["track", "lines"])
+def test_the_last_track_chosen_is_the_one_on_screen(page, path):
+    shown = lambda: page.evaluate("[state.track.name, state.trajectories, state.controlPoints, $('lap-time').textContent]")
+    spa = page.locator("#track-select option", has_text="Spa").get_attribute("value")
+    late = hold_first(page, path)
+    with page.expect_request(path):
+        page.select_option("#track-select", spa)
+    choose(page, "#track-select", "Norisring")
+    before = shown()
+    assert before[0] == "Norisring" and len(before[2]) == 24
+    with page.expect_response(path):
+        late[0].continue_()
+    page.wait_for_timeout(200)  # o que a resposta atrasada ainda pediria
+    page.wait_for_function("!computing && !pendingCompute")
+    assert shown() == before
+
+
+def test_no_lap_until_the_lines_of_the_new_track_arrive(page):
+    path, held = re.compile(r"/api/trajectories\?track_id="), []
+    page.route(path, held.append)
+    for name in ("Spa", "Norisring"):
+        with page.expect_request(path):
+            page.select_option("#track-select", page.locator("#track-select option", has_text=name).get_attribute("value"))
+    # Só chegam os traçados da primeira: os pontos que estão na página são de outra pista.
+    with page.expect_response(path):
+        held[0].continue_()
+    page.wait_for_timeout(200)
+    assert text(page, "#lap-time") == "—" and not page.evaluate("screenIsReady || computing")
+    held[1].continue_()
+    page.unroute(path)
+    wait_for_lap(page)
+    expect(page.locator("#stat-points")).to_have_text("24")
+
+
 def test_track_can_change_while_the_other_car_is_optimized(page):
     def held(path):
         requests = []
