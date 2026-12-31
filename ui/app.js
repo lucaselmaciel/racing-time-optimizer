@@ -9,6 +9,11 @@ let computing = false, pendingCompute = false, computation = null;
 // Termina quando a volta na tela é a dos dados atuais, mesmo que outro cálculo já estivesse em
 // andamento: quem espera pode então mostrar a própria mensagem, e ela não é apagada.
 async function recompute() {
+  statusIsStale = true;
+  await updateLap();
+}
+
+async function updateLap() {
   if (!state.track || !state.vehicle) return;
   if (state.controlPoints.length < 3) {
     state.lap = null;
@@ -38,14 +43,15 @@ async function computeLap() {
     ]);
     // Se a pista ou a condição dela mudou enquanto isso, a volta é da anterior.
     if (state.track === track && state.surface === surface) state.lap = lap;
-    setStatus(`recalculado em ${(performance.now() - t0).toFixed(0)} ms`);
+    setStatusIfStale(`recalculado em ${(performance.now() - t0).toFixed(0)} ms`);
   } catch (err) {
     failed = true;
-    setStatus(err.message, true);
+    // Com outro cálculo à espera, os dados já mudaram: é ele que diz se os de agora têm erro.
+    if (!pendingCompute) setStatus(err.message, true);
   } finally {
     computing = false;
     render();
-    if (pendingCompute) { pendingCompute = false; await recompute(); }
+    if (pendingCompute) { pendingCompute = false; await updateLap(); }
     // Arrastando um ponto, a volta muda sem parar: a análise espera ele ser solto.
     else if (!failed && state.drag === null) updateGains();
   }
@@ -169,7 +175,7 @@ $("surface-select").addEventListener("change", async (e) => {
   fillReferenceOptions();
   await recompute();
   if (state.lap && state.optimizedLine !== lineKey()) {
-    setStatus(`pista ${SURFACES[state.surface]}: o melhor traçado é outro, otimize de novo`);
+    setStatusIfStale(`pista ${SURFACES[state.surface]}: o melhor traçado é outro, otimize de novo`);
   }
 });
 

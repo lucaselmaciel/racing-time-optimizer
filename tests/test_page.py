@@ -678,6 +678,49 @@ def test_message_survives_a_lap_that_was_still_being_computed(page):
     expect(page.locator("#status")).to_contain_text("excluído")
 
 
+def warn_while_computing(page, *changes):
+    """Faz as mudanças com o servidor parado, pede para salvar sem dar um nome e só então solta as respostas."""
+    held = []
+    page.route("**/api/laptime", held.append)
+    for change in changes:
+        change()
+    page.wait_for_function("(queued) => computing && pendingCompute === queued", arg=len(changes) > 1)
+    page.click("#save-vehicle")
+    expect(page.locator("#status")).to_contain_text("digite um nome")
+    for route in held:
+        route.continue_()
+    page.unroute("**/api/laptime")
+    wait_for_lap(page)
+    page.wait_for_timeout(100)  # quem esperava a volta escreve depois dela
+    return text(page, "#status")
+
+
+def test_warning_survives_the_laps_asked_before_it(page):
+    mass, power = page.locator('[data-param="mass"]'), page.locator('[data-param="power_kw"]')
+    assert "digite um nome" in warn_while_computing(page, lambda: mass.fill("1234"))
+    # A mudança seguinte já é outro assunto.
+    mass.fill("1235")
+    expect(page.locator("#status")).to_contain_text("recalculado em")
+    assert "digite um nome" in warn_while_computing(page, lambda: mass.fill("1236"), lambda: power.fill("321"))
+
+
+def test_warning_survives_the_messages_of_other_changes(page):
+    lap, car = text(page, "#lap-time"), page.locator("#reference-select option", has_text="Kart").first.get_attribute("value")
+    assert "digite um nome" in warn_while_computing(page, lambda: page.select_option("#surface-select", "wet"))
+    assert text(page, "#lap-time") != lap
+    mass = page.locator('[data-param="mass"]')
+    assert "digite um nome" in warn_while_computing(page, lambda: mass.fill("1234"), lambda: page.select_option("#reference-select", car))
+    expect(page.locator("#lap-delta")).to_contain_text("Kart")
+    optimize(page)
+    assert "digite um nome" in warn_while_computing(page, lambda: page.click("#undo"))
+
+
+def test_error_of_a_value_already_corrected_is_not_shown(page, errors):
+    mass = page.locator('[data-param="mass"]')
+    assert "digite um nome" in warn_while_computing(page, lambda: mass.fill("0"), lambda: mass.fill("1234"))
+    assert len(errors) == 1 and "422" in errors.pop()  # a massa zero, recusada pelo servidor
+
+
 def test_saved_car_remembers_the_wing_it_came_from(page):
     choose(page, "#vehicle-select", "Fórmula 1 2025")
     test, summary = page.get_by_role("button", name="Testar asas"), page.locator("#wing-summary")

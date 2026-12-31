@@ -24,7 +24,7 @@ async function updateReference() {
   if (!ref || ref.value === "pole" || !state.track || !state.vehicle) return;
   if (ref.vehicle) {
     if (ref.lap) return;
-    setStatus(`otimizando o traçado de "${ref.vehicle.name}" para comparar…`);
+    setStatusIfStale(`otimizando o traçado de "${ref.vehicle.name}" para comparar…`);
     ref.lap = await bestLap(state.track, ref.vehicle);
     return;
   }
